@@ -521,6 +521,7 @@
 			<Document>РасходТовара</Document>
 			<Document>Оплата</Document>
 			<Document>АнкетаКандидатаДляИБ</Document>
+			<Document>ПровепкаСуперКандидата</Document>
 			<DocumentJournal>ДокументыПродаж</DocumentJournal>
 			<DocumentJournal>ФинансовыеДокументы</DocumentJournal>
 			<Enum>ВидыТоваров</Enum>

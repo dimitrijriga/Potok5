@@ -1,0 +1,762 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+                  xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"
+                  xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
+                  xmlns:di="http://www.omg.org/spec/DD/20100524/DI"
+                  id="Definitions_Travel"
+                  targetNamespace="http://bpmn.io/schema/bpmn"
+                  exporter="hand-written"
+                  exporterVersion="1.0">
+
+  <bpmn:collaboration id="Collaboration_Travel">
+    <bpmn:participant id="Participant_Trip" name="Командировка: от заявки до закрытия расчётов" processRef="Process_Trip" />
+    <bpmn:participant id="Participant_Payout" name="Выплата через банк (вызывается для аванса и для доплаты)" processRef="Process_Payout" />
+  </bpmn:collaboration>
+
+  <!-- ===================== Main process ===================== -->
+  <bpmn:process id="Process_Trip" name="Командировка" isExecutable="false">
+    <bpmn:laneSet id="LaneSet_Trip">
+      <bpmn:lane id="Lane_Portal" name="Корпоративный портал (React)">
+        <bpmn:flowNodeRef>S0_Need</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>P1_Request</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>P2_ShowErrors</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>E1_NotAccepted</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>P3_Approve</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>P4_Report</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>P5_Overspend</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="Lane_Layer" name="1С:Прослойка (Potok5)">
+        <bpmn:flowNodeRef>L1_Accept</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>G1_Check</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>L2_Decision</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>G2_Approved</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>E2_Rejected</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>PG1_Split</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>G3_HrAnswer</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>L4_Compensate</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>E3_Cancelled</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>PG2_Join</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>C1_PayAdvance</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>IT1_TripEnded</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>L7_AcceptReport</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>G5_Overspend</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>L8_ToUnf</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>G7_Difference</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>C2_PayExtra</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>G8_Join</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>L10_Close</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>E5_Closed</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="Lane_HR" name="Кадровая система">
+        <bpmn:flowNodeRef>H1_Register</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="Lane_UNF" name="1С:УНФ (unf)">
+        <bpmn:flowNodeRef>U1_PrepareAdvance</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>U3_CheckReport</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>G6_AccountantDecision</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>U4_Difference</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>U5_Return</bpmn:flowNodeRef>
+      </bpmn:lane>
+    </bpmn:laneSet>
+
+    <bpmn:startEvent id="S0_Need" name="Сотруднику нужна командировка">
+      <bpmn:outgoing>F1</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:userTask id="P1_Request" name="Сотрудник: оформить заявку (даты, место, бюджет, аванс)">
+      <bpmn:incoming>F1</bpmn:incoming>
+      <bpmn:outgoing>F2</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:serviceTask id="L1_Accept" name="Принять заявку: ключ идемпотентности, проверка данных">
+      <bpmn:incoming>F2</bpmn:incoming>
+      <bpmn:outgoing>F3</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:exclusiveGateway id="G1_Check" name="Проверка пройдена?">
+      <bpmn:incoming>F3</bpmn:incoming>
+      <bpmn:outgoing>F4</bpmn:outgoing>
+      <bpmn:outgoing>F6</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:userTask id="P2_ShowErrors" name="Показать сотруднику причины отказа">
+      <bpmn:incoming>F4</bpmn:incoming>
+      <bpmn:outgoing>F5</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:endEvent id="E1_NotAccepted" name="Заявка не принята">
+      <bpmn:incoming>F5</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:userTask id="P3_Approve" name="Руководитель: согласовать или отклонить">
+      <bpmn:incoming>F6</bpmn:incoming>
+      <bpmn:outgoing>F7</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:serviceTask id="L2_Decision" name="Записать решение в историю согласований">
+      <bpmn:incoming>F7</bpmn:incoming>
+      <bpmn:outgoing>F8</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:exclusiveGateway id="G2_Approved" name="Согласована?">
+      <bpmn:incoming>F8</bpmn:incoming>
+      <bpmn:outgoing>F9</bpmn:outgoing>
+      <bpmn:outgoing>F10</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:endEvent id="E2_Rejected" name="Заявка отклонена">
+      <bpmn:incoming>F9</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:parallelGateway id="PG1_Split" name="Команды кадровой системе и УНФ">
+      <bpmn:incoming>F10</bpmn:incoming>
+      <bpmn:outgoing>F11</bpmn:outgoing>
+      <bpmn:outgoing>F12</bpmn:outgoing>
+    </bpmn:parallelGateway>
+    <bpmn:serviceTask id="H1_Register" name="Зарегистрировать период командировки и табельное событие">
+      <bpmn:incoming>F11</bpmn:incoming>
+      <bpmn:outgoing>F13</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:serviceTask id="U1_PrepareAdvance" name="Подготовить выдачу аванса">
+      <bpmn:incoming>F12</bpmn:incoming>
+      <bpmn:outgoing>F17</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:exclusiveGateway id="G3_HrAnswer" name="Ответ кадровой системы">
+      <bpmn:incoming>F13</bpmn:incoming>
+      <bpmn:outgoing>F14</bpmn:outgoing>
+      <bpmn:outgoing>F16</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:serviceTask id="L4_Compensate" name="Компенсации: отменить аванс, отменить заявку, уведомить">
+      <bpmn:incoming>F14</bpmn:incoming>
+      <bpmn:outgoing>F15</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:endEvent id="E3_Cancelled" name="Командировка отменена">
+      <bpmn:incoming>F15</bpmn:incoming>
+      <bpmn:terminateEventDefinition id="E3_Terminate" />
+    </bpmn:endEvent>
+    <bpmn:parallelGateway id="PG2_Join">
+      <bpmn:incoming>F16</bpmn:incoming>
+      <bpmn:incoming>F17</bpmn:incoming>
+      <bpmn:outgoing>F18</bpmn:outgoing>
+    </bpmn:parallelGateway>
+    <bpmn:callActivity id="C1_PayAdvance" name="Выплата аванса" calledElement="Process_Payout">
+      <bpmn:incoming>F18</bpmn:incoming>
+      <bpmn:outgoing>F19</bpmn:outgoing>
+    </bpmn:callActivity>
+    <bpmn:intermediateCatchEvent id="IT1_TripEnded" name="Дата окончания командировки">
+      <bpmn:incoming>F19</bpmn:incoming>
+      <bpmn:outgoing>F20</bpmn:outgoing>
+      <bpmn:timerEventDefinition id="IT1_Timer" />
+    </bpmn:intermediateCatchEvent>
+    <bpmn:userTask id="P4_Report" name="Сотрудник: авансовый отчёт и документы">
+      <bpmn:incoming>F20</bpmn:incoming>
+      <bpmn:incoming>F28</bpmn:incoming>
+      <bpmn:outgoing>F21</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:serviceTask id="L7_AcceptReport" name="Принять отчёт, сравнить с бюджетом">
+      <bpmn:incoming>F21</bpmn:incoming>
+      <bpmn:outgoing>F22</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:exclusiveGateway id="G5_Overspend" name="Перерасход сверх бюджета?">
+      <bpmn:incoming>F22</bpmn:incoming>
+      <bpmn:outgoing>F23</bpmn:outgoing>
+      <bpmn:outgoing>F25</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:userTask id="P5_Overspend" name="Руководитель: согласовать перерасход">
+      <bpmn:incoming>F23</bpmn:incoming>
+      <bpmn:outgoing>F24</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:serviceTask id="L8_ToUnf" name="Передать отчёт в УНФ">
+      <bpmn:incoming>F24</bpmn:incoming>
+      <bpmn:incoming>F25</bpmn:incoming>
+      <bpmn:outgoing>F26</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:userTask id="U3_CheckReport" name="Бухгалтер: проверить авансовый отчёт">
+      <bpmn:incoming>F26</bpmn:incoming>
+      <bpmn:outgoing>F27</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:exclusiveGateway id="G6_AccountantDecision" name="Решение бухгалтера">
+      <bpmn:incoming>F27</bpmn:incoming>
+      <bpmn:outgoing>F28</bpmn:outgoing>
+      <bpmn:outgoing>F29</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:serviceTask id="U4_Difference" name="Рассчитать разницу с авансом">
+      <bpmn:incoming>F29</bpmn:incoming>
+      <bpmn:outgoing>F30</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:exclusiveGateway id="G7_Difference" name="Разница с авансом">
+      <bpmn:incoming>F30</bpmn:incoming>
+      <bpmn:outgoing>F31</bpmn:outgoing>
+      <bpmn:outgoing>F32</bpmn:outgoing>
+      <bpmn:outgoing>F33</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:callActivity id="C2_PayExtra" name="Выплата доплаты" calledElement="Process_Payout">
+      <bpmn:incoming>F31</bpmn:incoming>
+      <bpmn:outgoing>F34</bpmn:outgoing>
+    </bpmn:callActivity>
+    <bpmn:userTask id="U5_Return" name="Бухгалтер: принять возврат остатка">
+      <bpmn:incoming>F32</bpmn:incoming>
+      <bpmn:outgoing>F35</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:exclusiveGateway id="G8_Join">
+      <bpmn:incoming>F33</bpmn:incoming>
+      <bpmn:incoming>F34</bpmn:incoming>
+      <bpmn:incoming>F35</bpmn:incoming>
+      <bpmn:outgoing>F36</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:serviceTask id="L10_Close" name="Закрыть процесс, итоговый статус на портал">
+      <bpmn:incoming>F36</bpmn:incoming>
+      <bpmn:outgoing>F37</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:endEvent id="E5_Closed" name="Командировка закрыта">
+      <bpmn:incoming>F37</bpmn:incoming>
+    </bpmn:endEvent>
+
+    <bpmn:textAnnotation id="A1_Cancel">
+      <bpmn:text>Отмена сотрудником до начала поездки (О-12): портал → прослойка POST /trips/{id}/cancel. Прослойка шлёт cmd.hr.trip.cancel и cmd.unf.payout.cancel, а если аванс уже выплачен — cmd.unf.advance_return.request. Статус «Отменена».</bpmn:text>
+    </bpmn:textAnnotation>
+    <bpmn:textAnnotation id="A2_HrDown">
+      <bpmn:text>Кадровая система недоступна: команда ждёт в очереди q.hr.commands. 3 попытки (1, 5, 30 мин), потом dlq.hr — администратор интеграции отправляет повторно. Повтор с тем же message_id не создаёт второй период.</bpmn:text>
+    </bpmn:textAnnotation>
+    <bpmn:textAnnotation id="A3_NoAdvance">
+      <bpmn:text>Аванс не запрошен: УНФ отвечает «выплата не нужна», «Выплата аванса» пропускается.</bpmn:text>
+    </bpmn:textAnnotation>
+
+    <bpmn:sequenceFlow id="F1" sourceRef="S0_Need" targetRef="P1_Request" />
+    <bpmn:sequenceFlow id="F2" name="HTTP API, JSON: POST /trip-requests" sourceRef="P1_Request" targetRef="L1_Accept" />
+    <bpmn:sequenceFlow id="F3" sourceRef="L1_Accept" targetRef="G1_Check" />
+    <bpmn:sequenceFlow id="F4" name="Нет: HTTP 422 с причинами" sourceRef="G1_Check" targetRef="P2_ShowErrors" />
+    <bpmn:sequenceFlow id="F5" sourceRef="P2_ShowErrors" targetRef="E1_NotAccepted" />
+    <bpmn:sequenceFlow id="F6" name="Да: «На согласовании»" sourceRef="G1_Check" targetRef="P3_Approve" />
+    <bpmn:sequenceFlow id="F7" name="HTTP API: POST /approvals/{id}/decision" sourceRef="P3_Approve" targetRef="L2_Decision" />
+    <bpmn:sequenceFlow id="F8" sourceRef="L2_Decision" targetRef="G2_Approved" />
+    <bpmn:sequenceFlow id="F9" name="Нет" sourceRef="G2_Approved" targetRef="E2_Rejected" />
+    <bpmn:sequenceFlow id="F10" name="Да" sourceRef="G2_Approved" targetRef="PG1_Split" />
+    <bpmn:sequenceFlow id="F11" name="RabbitMQ: cmd.hr.trip.register" sourceRef="PG1_Split" targetRef="H1_Register" />
+    <bpmn:sequenceFlow id="F12" name="RabbitMQ: cmd.unf.advance.prepare" sourceRef="PG1_Split" targetRef="U1_PrepareAdvance" />
+    <bpmn:sequenceFlow id="F13" name="evt.hr.trip.registered / rejected" sourceRef="H1_Register" targetRef="G3_HrAnswer" />
+    <bpmn:sequenceFlow id="F14" name="Отклонено" sourceRef="G3_HrAnswer" targetRef="L4_Compensate" />
+    <bpmn:sequenceFlow id="F15" sourceRef="L4_Compensate" targetRef="E3_Cancelled" />
+    <bpmn:sequenceFlow id="F16" name="Зарегистрировано" sourceRef="G3_HrAnswer" targetRef="PG2_Join" />
+    <bpmn:sequenceFlow id="F17" name="evt.unf.payout.prepared" sourceRef="U1_PrepareAdvance" targetRef="PG2_Join" />
+    <bpmn:sequenceFlow id="F18" sourceRef="PG2_Join" targetRef="C1_PayAdvance" />
+    <bpmn:sequenceFlow id="F19" sourceRef="C1_PayAdvance" targetRef="IT1_TripEnded" />
+    <bpmn:sequenceFlow id="F20" name="Лента изменений: отчёт открыт" sourceRef="IT1_TripEnded" targetRef="P4_Report" />
+    <bpmn:sequenceFlow id="F21" name="HTTP API: POST /expense-reports" sourceRef="P4_Report" targetRef="L7_AcceptReport" />
+    <bpmn:sequenceFlow id="F22" sourceRef="L7_AcceptReport" targetRef="G5_Overspend" />
+    <bpmn:sequenceFlow id="F23" name="Да" sourceRef="G5_Overspend" targetRef="P5_Overspend" />
+    <bpmn:sequenceFlow id="F24" name="HTTP API: решение" sourceRef="P5_Overspend" targetRef="L8_ToUnf" />
+    <bpmn:sequenceFlow id="F25" name="Нет" sourceRef="G5_Overspend" targetRef="L8_ToUnf" />
+    <bpmn:sequenceFlow id="F26" name="RabbitMQ: cmd.unf.expense_report.register" sourceRef="L8_ToUnf" targetRef="U3_CheckReport" />
+    <bpmn:sequenceFlow id="F27" sourceRef="U3_CheckReport" targetRef="G6_AccountantDecision" />
+    <bpmn:sequenceFlow id="F28" name="Вернуть на доработку: evt.unf.expense_report.returned" sourceRef="G6_AccountantDecision" targetRef="P4_Report" />
+    <bpmn:sequenceFlow id="F29" name="Утвердить" sourceRef="G6_AccountantDecision" targetRef="U4_Difference" />
+    <bpmn:sequenceFlow id="F30" name="evt.unf.expense_report.approved" sourceRef="U4_Difference" targetRef="G7_Difference" />
+    <bpmn:sequenceFlow id="F31" name="К доплате" sourceRef="G7_Difference" targetRef="C2_PayExtra" />
+    <bpmn:sequenceFlow id="F32" name="К возврату" sourceRef="G7_Difference" targetRef="U5_Return" />
+    <bpmn:sequenceFlow id="F33" name="Разницы нет" sourceRef="G7_Difference" targetRef="G8_Join" />
+    <bpmn:sequenceFlow id="F34" sourceRef="C2_PayExtra" targetRef="G8_Join" />
+    <bpmn:sequenceFlow id="F35" name="evt.unf.advance_return.received" sourceRef="U5_Return" targetRef="G8_Join" />
+    <bpmn:sequenceFlow id="F36" sourceRef="G8_Join" targetRef="L10_Close" />
+    <bpmn:sequenceFlow id="F37" sourceRef="L10_Close" targetRef="E5_Closed" />
+  </bpmn:process>
+
+  <!-- ===================== Payout sub-process ===================== -->
+  <bpmn:process id="Process_Payout" name="Выплата через банк" isExecutable="false">
+    <bpmn:laneSet id="LaneSet_Payout">
+      <bpmn:lane id="Lane_P_Layer" name="1С:Прослойка (Potok5)">
+        <bpmn:flowNodeRef>S2_Prepared</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Q1_SendPayment</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Q2_BankAnswer</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>G9_Duplicate</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>E6_Duplicate</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>G10_Result</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Q3_Paid</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="Lane_P_UNF" name="1С:УНФ (unf)">
+        <bpmn:flowNodeRef>U6_Settle</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>E7_Paid</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>U7_Rejected</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>E8_Rejected</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="Lane_P_Bank" name="Банк-имитатор">
+        <bpmn:flowNodeRef>B1_Accept</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>B2_Execute</bpmn:flowNodeRef>
+      </bpmn:lane>
+    </bpmn:laneSet>
+
+    <bpmn:startEvent id="S2_Prepared" name="Выплата подготовлена в УНФ">
+      <bpmn:outgoing>Fp1</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:serviceTask id="Q1_SendPayment" name="Отправить платёж в банк, статус «Отправлена»">
+      <bpmn:incoming>Fp1</bpmn:incoming>
+      <bpmn:outgoing>Fp2</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:serviceTask id="B1_Accept" name="Принять платёж: повтор ключа — без второго платежа">
+      <bpmn:incoming>Fp2</bpmn:incoming>
+      <bpmn:outgoing>Fp3</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:serviceTask id="B2_Execute" name="Исполнить или отклонить по правилам">
+      <bpmn:incoming>Fp3</bpmn:incoming>
+      <bpmn:outgoing>Fp4</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:serviceTask id="Q2_BankAnswer" name="Принять ответ банка: подпись, журнал">
+      <bpmn:incoming>Fp4</bpmn:incoming>
+      <bpmn:outgoing>Fp5</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:exclusiveGateway id="G9_Duplicate" name="Ответ уже обработан?">
+      <bpmn:incoming>Fp5</bpmn:incoming>
+      <bpmn:outgoing>Fp6</bpmn:outgoing>
+      <bpmn:outgoing>Fp7</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:endEvent id="E6_Duplicate" name="Дубль отклонён, запись в журнал">
+      <bpmn:incoming>Fp6</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:exclusiveGateway id="G10_Result" name="Результат платежа">
+      <bpmn:incoming>Fp7</bpmn:incoming>
+      <bpmn:outgoing>Fp8</bpmn:outgoing>
+      <bpmn:outgoing>Fp11</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:serviceTask id="Q3_Paid" name="Выплата «Оплачена», статус на портал">
+      <bpmn:incoming>Fp8</bpmn:incoming>
+      <bpmn:outgoing>Fp9</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:serviceTask id="U6_Settle" name="Отразить в расчётах с подотчётным лицом">
+      <bpmn:incoming>Fp9</bpmn:incoming>
+      <bpmn:outgoing>Fp10</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:endEvent id="E7_Paid" name="Выплата оплачена">
+      <bpmn:incoming>Fp10</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:userTask id="U7_Rejected" name="Бухгалтер: исправить реквизиты, подготовить заново">
+      <bpmn:incoming>Fp11</bpmn:incoming>
+      <bpmn:outgoing>Fp12</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:endEvent id="E8_Rejected" name="Отклонена: новая выплата">
+      <bpmn:incoming>Fp12</bpmn:incoming>
+    </bpmn:endEvent>
+
+    <bpmn:sequenceFlow id="Fp1" sourceRef="S2_Prepared" targetRef="Q1_SendPayment" />
+    <bpmn:sequenceFlow id="Fp2" name="HTTP: POST /payments, Idempotency-Key = id выплаты" sourceRef="Q1_SendPayment" targetRef="B1_Accept" />
+    <bpmn:sequenceFlow id="Fp3" sourceRef="B1_Accept" targetRef="B2_Execute" />
+    <bpmn:sequenceFlow id="Fp4" name="HTTP: POST /bank/payment-status, подпись" sourceRef="B2_Execute" targetRef="Q2_BankAnswer" />
+    <bpmn:sequenceFlow id="Fp5" sourceRef="Q2_BankAnswer" targetRef="G9_Duplicate" />
+    <bpmn:sequenceFlow id="Fp6" name="Да" sourceRef="G9_Duplicate" targetRef="E6_Duplicate" />
+    <bpmn:sequenceFlow id="Fp7" name="Нет" sourceRef="G9_Duplicate" targetRef="G10_Result" />
+    <bpmn:sequenceFlow id="Fp8" name="Оплачена" sourceRef="G10_Result" targetRef="Q3_Paid" />
+    <bpmn:sequenceFlow id="Fp9" name="RabbitMQ: cmd.unf.payout.result" sourceRef="Q3_Paid" targetRef="U6_Settle" />
+    <bpmn:sequenceFlow id="Fp10" sourceRef="U6_Settle" targetRef="E7_Paid" />
+    <bpmn:sequenceFlow id="Fp11" name="Отклонена: cmd.unf.payout.result" sourceRef="G10_Result" targetRef="U7_Rejected" />
+    <bpmn:sequenceFlow id="Fp12" sourceRef="U7_Rejected" targetRef="E8_Rejected" />
+  </bpmn:process>
+
+  <!-- ===================== Diagram ===================== -->
+  <bpmndi:BPMNDiagram id="BPMNDiagram_Travel">
+    <bpmndi:BPMNPlane id="BPMNPlane_Travel" bpmnElement="Collaboration_Travel">
+
+      <!-- Pool 1: lanes Portal 80-280, Layer 280-540, HR 540-740, UNF 740-940 -->
+      <bpmndi:BPMNShape id="Participant_Trip_di" bpmnElement="Participant_Trip" isHorizontal="true">
+        <dc:Bounds x="150" y="80" width="3770" height="860" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_Portal_di" bpmnElement="Lane_Portal" isHorizontal="true">
+        <dc:Bounds x="180" y="80" width="3740" height="200" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_Layer_di" bpmnElement="Lane_Layer" isHorizontal="true">
+        <dc:Bounds x="180" y="280" width="3740" height="260" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_HR_di" bpmnElement="Lane_HR" isHorizontal="true">
+        <dc:Bounds x="180" y="540" width="3740" height="200" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_UNF_di" bpmnElement="Lane_UNF" isHorizontal="true">
+        <dc:Bounds x="180" y="740" width="3740" height="200" />
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape id="S0_Need_di" bpmnElement="S0_Need">
+        <dc:Bounds x="220" y="162" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="P1_Request_di" bpmnElement="P1_Request">
+        <dc:Bounds x="300" y="140" width="120" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="L1_Accept_di" bpmnElement="L1_Accept">
+        <dc:Bounds x="470" y="340" width="120" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="G1_Check_di" bpmnElement="G1_Check" isMarkerVisible="true">
+        <dc:Bounds x="640" y="355" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="P2_ShowErrors_di" bpmnElement="P2_ShowErrors">
+        <dc:Bounds x="605" y="140" width="120" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="E1_NotAccepted_di" bpmnElement="E1_NotAccepted">
+        <dc:Bounds x="765" y="162" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="P3_Approve_di" bpmnElement="P3_Approve">
+        <dc:Bounds x="880" y="140" width="120" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="L2_Decision_di" bpmnElement="L2_Decision">
+        <dc:Bounds x="1040" y="340" width="120" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="G2_Approved_di" bpmnElement="G2_Approved" isMarkerVisible="true">
+        <dc:Bounds x="1200" y="355" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="E2_Rejected_di" bpmnElement="E2_Rejected">
+        <dc:Bounds x="1207" y="462" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="PG1_Split_di" bpmnElement="PG1_Split">
+        <dc:Bounds x="1290" y="355" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="H1_Register_di" bpmnElement="H1_Register">
+        <dc:Bounds x="1400" y="600" width="120" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="U1_PrepareAdvance_di" bpmnElement="U1_PrepareAdvance">
+        <dc:Bounds x="1400" y="800" width="120" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="G3_HrAnswer_di" bpmnElement="G3_HrAnswer" isMarkerVisible="true">
+        <dc:Bounds x="1560" y="355" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="L4_Compensate_di" bpmnElement="L4_Compensate">
+        <dc:Bounds x="1600" y="440" width="120" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="E3_Cancelled_di" bpmnElement="E3_Cancelled">
+        <dc:Bounds x="1750" y="462" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="PG2_Join_di" bpmnElement="PG2_Join">
+        <dc:Bounds x="1820" y="355" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="C1_PayAdvance_di" bpmnElement="C1_PayAdvance">
+        <dc:Bounds x="1910" y="340" width="120" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="IT1_TripEnded_di" bpmnElement="IT1_TripEnded">
+        <dc:Bounds x="2070" y="362" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="P4_Report_di" bpmnElement="P4_Report">
+        <dc:Bounds x="2140" y="140" width="120" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="L7_AcceptReport_di" bpmnElement="L7_AcceptReport">
+        <dc:Bounds x="2300" y="340" width="120" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="G5_Overspend_di" bpmnElement="G5_Overspend" isMarkerVisible="true">
+        <dc:Bounds x="2460" y="355" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="P5_Overspend_di" bpmnElement="P5_Overspend">
+        <dc:Bounds x="2550" y="140" width="120" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="L8_ToUnf_di" bpmnElement="L8_ToUnf">
+        <dc:Bounds x="2750" y="340" width="120" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="U3_CheckReport_di" bpmnElement="U3_CheckReport">
+        <dc:Bounds x="2910" y="800" width="120" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="G6_AccountantDecision_di" bpmnElement="G6_AccountantDecision" isMarkerVisible="true">
+        <dc:Bounds x="3070" y="815" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="U4_Difference_di" bpmnElement="U4_Difference">
+        <dc:Bounds x="3170" y="800" width="120" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="G7_Difference_di" bpmnElement="G7_Difference" isMarkerVisible="true">
+        <dc:Bounds x="3340" y="355" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="C2_PayExtra_di" bpmnElement="C2_PayExtra">
+        <dc:Bounds x="3440" y="340" width="120" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="U5_Return_di" bpmnElement="U5_Return">
+        <dc:Bounds x="3440" y="800" width="120" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="G8_Join_di" bpmnElement="G8_Join" isMarkerVisible="true">
+        <dc:Bounds x="3600" y="355" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="L10_Close_di" bpmnElement="L10_Close">
+        <dc:Bounds x="3690" y="340" width="120" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="E5_Closed_di" bpmnElement="E5_Closed">
+        <dc:Bounds x="3850" y="362" width="36" height="36" />
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape id="A1_Cancel_di" bpmnElement="A1_Cancel">
+        <dc:Bounds x="1260" y="95" width="560" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="A2_HrDown_di" bpmnElement="A2_HrDown">
+        <dc:Bounds x="1900" y="570" width="480" height="90" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="A3_NoAdvance_di" bpmnElement="A3_NoAdvance">
+        <dc:Bounds x="1560" y="755" width="250" height="60" />
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNEdge id="F1_di" bpmnElement="F1">
+        <di:waypoint x="256" y="180" />
+        <di:waypoint x="300" y="180" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F2_di" bpmnElement="F2">
+        <di:waypoint x="420" y="180" />
+        <di:waypoint x="440" y="180" />
+        <di:waypoint x="440" y="380" />
+        <di:waypoint x="470" y="380" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F3_di" bpmnElement="F3">
+        <di:waypoint x="590" y="380" />
+        <di:waypoint x="640" y="380" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F4_di" bpmnElement="F4">
+        <di:waypoint x="665" y="355" />
+        <di:waypoint x="665" y="220" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F5_di" bpmnElement="F5">
+        <di:waypoint x="725" y="180" />
+        <di:waypoint x="765" y="180" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F6_di" bpmnElement="F6">
+        <di:waypoint x="690" y="380" />
+        <di:waypoint x="840" y="380" />
+        <di:waypoint x="840" y="180" />
+        <di:waypoint x="880" y="180" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F7_di" bpmnElement="F7">
+        <di:waypoint x="1000" y="180" />
+        <di:waypoint x="1020" y="180" />
+        <di:waypoint x="1020" y="380" />
+        <di:waypoint x="1040" y="380" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F8_di" bpmnElement="F8">
+        <di:waypoint x="1160" y="380" />
+        <di:waypoint x="1200" y="380" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F9_di" bpmnElement="F9">
+        <di:waypoint x="1225" y="405" />
+        <di:waypoint x="1225" y="462" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F10_di" bpmnElement="F10">
+        <di:waypoint x="1250" y="380" />
+        <di:waypoint x="1290" y="380" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F11_di" bpmnElement="F11">
+        <di:waypoint x="1340" y="380" />
+        <di:waypoint x="1370" y="380" />
+        <di:waypoint x="1370" y="640" />
+        <di:waypoint x="1400" y="640" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F12_di" bpmnElement="F12">
+        <di:waypoint x="1315" y="405" />
+        <di:waypoint x="1315" y="840" />
+        <di:waypoint x="1400" y="840" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F13_di" bpmnElement="F13">
+        <di:waypoint x="1520" y="640" />
+        <di:waypoint x="1540" y="640" />
+        <di:waypoint x="1540" y="380" />
+        <di:waypoint x="1560" y="380" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F14_di" bpmnElement="F14">
+        <di:waypoint x="1585" y="405" />
+        <di:waypoint x="1585" y="480" />
+        <di:waypoint x="1600" y="480" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F15_di" bpmnElement="F15">
+        <di:waypoint x="1720" y="480" />
+        <di:waypoint x="1750" y="480" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F16_di" bpmnElement="F16">
+        <di:waypoint x="1610" y="380" />
+        <di:waypoint x="1820" y="380" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F17_di" bpmnElement="F17">
+        <di:waypoint x="1520" y="840" />
+        <di:waypoint x="1845" y="840" />
+        <di:waypoint x="1845" y="405" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F18_di" bpmnElement="F18">
+        <di:waypoint x="1870" y="380" />
+        <di:waypoint x="1910" y="380" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F19_di" bpmnElement="F19">
+        <di:waypoint x="2030" y="380" />
+        <di:waypoint x="2070" y="380" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F20_di" bpmnElement="F20">
+        <di:waypoint x="2106" y="380" />
+        <di:waypoint x="2120" y="380" />
+        <di:waypoint x="2120" y="180" />
+        <di:waypoint x="2140" y="180" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F21_di" bpmnElement="F21">
+        <di:waypoint x="2260" y="180" />
+        <di:waypoint x="2280" y="180" />
+        <di:waypoint x="2280" y="380" />
+        <di:waypoint x="2300" y="380" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F22_di" bpmnElement="F22">
+        <di:waypoint x="2420" y="380" />
+        <di:waypoint x="2460" y="380" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F23_di" bpmnElement="F23">
+        <di:waypoint x="2485" y="355" />
+        <di:waypoint x="2485" y="180" />
+        <di:waypoint x="2550" y="180" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F24_di" bpmnElement="F24">
+        <di:waypoint x="2670" y="180" />
+        <di:waypoint x="2810" y="180" />
+        <di:waypoint x="2810" y="340" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F25_di" bpmnElement="F25">
+        <di:waypoint x="2510" y="380" />
+        <di:waypoint x="2750" y="380" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F26_di" bpmnElement="F26">
+        <di:waypoint x="2870" y="380" />
+        <di:waypoint x="2890" y="380" />
+        <di:waypoint x="2890" y="840" />
+        <di:waypoint x="2910" y="840" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F27_di" bpmnElement="F27">
+        <di:waypoint x="3030" y="840" />
+        <di:waypoint x="3070" y="840" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F28_di" bpmnElement="F28">
+        <di:waypoint x="3095" y="815" />
+        <di:waypoint x="3095" y="100" />
+        <di:waypoint x="2200" y="100" />
+        <di:waypoint x="2200" y="140" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F29_di" bpmnElement="F29">
+        <di:waypoint x="3120" y="840" />
+        <di:waypoint x="3170" y="840" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F30_di" bpmnElement="F30">
+        <di:waypoint x="3230" y="800" />
+        <di:waypoint x="3230" y="380" />
+        <di:waypoint x="3340" y="380" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F31_di" bpmnElement="F31">
+        <di:waypoint x="3390" y="380" />
+        <di:waypoint x="3440" y="380" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F32_di" bpmnElement="F32">
+        <di:waypoint x="3365" y="405" />
+        <di:waypoint x="3365" y="840" />
+        <di:waypoint x="3440" y="840" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F33_di" bpmnElement="F33">
+        <di:waypoint x="3365" y="355" />
+        <di:waypoint x="3365" y="300" />
+        <di:waypoint x="3625" y="300" />
+        <di:waypoint x="3625" y="355" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F34_di" bpmnElement="F34">
+        <di:waypoint x="3560" y="380" />
+        <di:waypoint x="3600" y="380" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F35_di" bpmnElement="F35">
+        <di:waypoint x="3560" y="840" />
+        <di:waypoint x="3625" y="840" />
+        <di:waypoint x="3625" y="405" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F36_di" bpmnElement="F36">
+        <di:waypoint x="3650" y="380" />
+        <di:waypoint x="3690" y="380" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F37_di" bpmnElement="F37">
+        <di:waypoint x="3810" y="380" />
+        <di:waypoint x="3850" y="380" />
+      </bpmndi:BPMNEdge>
+
+      <!-- Pool 2: lanes Layer 1020-1220, UNF 1220-1420, Bank 1420-1620 -->
+      <bpmndi:BPMNShape id="Participant_Payout_di" bpmnElement="Participant_Payout" isHorizontal="true">
+        <dc:Bounds x="150" y="1020" width="1450" height="600" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_P_Layer_di" bpmnElement="Lane_P_Layer" isHorizontal="true">
+        <dc:Bounds x="180" y="1020" width="1420" height="200" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_P_UNF_di" bpmnElement="Lane_P_UNF" isHorizontal="true">
+        <dc:Bounds x="180" y="1220" width="1420" height="200" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_P_Bank_di" bpmnElement="Lane_P_Bank" isHorizontal="true">
+        <dc:Bounds x="180" y="1420" width="1420" height="200" />
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape id="S2_Prepared_di" bpmnElement="S2_Prepared">
+        <dc:Bounds x="220" y="1102" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Q1_SendPayment_di" bpmnElement="Q1_SendPayment">
+        <dc:Bounds x="300" y="1080" width="120" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="B1_Accept_di" bpmnElement="B1_Accept">
+        <dc:Bounds x="470" y="1480" width="120" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="B2_Execute_di" bpmnElement="B2_Execute">
+        <dc:Bounds x="630" y="1480" width="120" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Q2_BankAnswer_di" bpmnElement="Q2_BankAnswer">
+        <dc:Bounds x="800" y="1080" width="120" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="G9_Duplicate_di" bpmnElement="G9_Duplicate" isMarkerVisible="true">
+        <dc:Bounds x="960" y="1095" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="E6_Duplicate_di" bpmnElement="E6_Duplicate">
+        <dc:Bounds x="967" y="1170" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="G10_Result_di" bpmnElement="G10_Result" isMarkerVisible="true">
+        <dc:Bounds x="1060" y="1095" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Q3_Paid_di" bpmnElement="Q3_Paid">
+        <dc:Bounds x="1160" y="1080" width="120" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="U6_Settle_di" bpmnElement="U6_Settle">
+        <dc:Bounds x="1330" y="1280" width="120" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="E7_Paid_di" bpmnElement="E7_Paid">
+        <dc:Bounds x="1500" y="1302" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="U7_Rejected_di" bpmnElement="U7_Rejected">
+        <dc:Bounds x="1025" y="1280" width="120" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="E8_Rejected_di" bpmnElement="E8_Rejected">
+        <dc:Bounds x="1180" y="1302" width="36" height="36" />
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNEdge id="Fp1_di" bpmnElement="Fp1">
+        <di:waypoint x="256" y="1120" />
+        <di:waypoint x="300" y="1120" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Fp2_di" bpmnElement="Fp2">
+        <di:waypoint x="420" y="1120" />
+        <di:waypoint x="445" y="1120" />
+        <di:waypoint x="445" y="1520" />
+        <di:waypoint x="470" y="1520" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Fp3_di" bpmnElement="Fp3">
+        <di:waypoint x="590" y="1520" />
+        <di:waypoint x="630" y="1520" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Fp4_di" bpmnElement="Fp4">
+        <di:waypoint x="750" y="1520" />
+        <di:waypoint x="775" y="1520" />
+        <di:waypoint x="775" y="1120" />
+        <di:waypoint x="800" y="1120" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Fp5_di" bpmnElement="Fp5">
+        <di:waypoint x="920" y="1120" />
+        <di:waypoint x="960" y="1120" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Fp6_di" bpmnElement="Fp6">
+        <di:waypoint x="985" y="1145" />
+        <di:waypoint x="985" y="1170" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Fp7_di" bpmnElement="Fp7">
+        <di:waypoint x="1010" y="1120" />
+        <di:waypoint x="1060" y="1120" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Fp8_di" bpmnElement="Fp8">
+        <di:waypoint x="1110" y="1120" />
+        <di:waypoint x="1160" y="1120" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Fp9_di" bpmnElement="Fp9">
+        <di:waypoint x="1280" y="1120" />
+        <di:waypoint x="1305" y="1120" />
+        <di:waypoint x="1305" y="1320" />
+        <di:waypoint x="1330" y="1320" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Fp10_di" bpmnElement="Fp10">
+        <di:waypoint x="1450" y="1320" />
+        <di:waypoint x="1500" y="1320" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Fp11_di" bpmnElement="Fp11">
+        <di:waypoint x="1085" y="1145" />
+        <di:waypoint x="1085" y="1280" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Fp12_di" bpmnElement="Fp12">
+        <di:waypoint x="1145" y="1320" />
+        <di:waypoint x="1180" y="1320" />
+      </bpmndi:BPMNEdge>
+
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

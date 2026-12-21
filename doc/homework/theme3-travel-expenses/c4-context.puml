@@ -1,0 +1,37 @@
+@startuml c4-context
+' C4, level 1 - system context: business trips and expenses (course theme 3).
+' C4-PlantUML comes from the PlantUML standard library bundled in plantuml.jar, no network needed.
+!include <C4/C4_Context>
+
+LAYOUT_WITH_LEGEND()
+
+title Командировки и расходы — C4, уровень 1: контекст
+
+Person(emp, "Сотрудник", "Оформляет заявку, получает аванс, сдаёт авансовый отчёт")
+Person(boss, "Руководитель", "Согласует заявку и перерасход сверх бюджета")
+Person(acc, "Бухгалтер", "Проверяет авансовый отчёт, рассчитывается с сотрудником")
+Person(hrm, "Кадровик", "Ведёт табель и периоды отсутствия")
+Person(admin, "Администратор интеграции", "Журнал обмена, очереди ошибок, повторная отправка")
+
+System(portal, "Корпоративный портал", "React + серверная часть портала: заявки, согласования, авансовые отчёты, статусы")
+System(layer, "1С:Прослойка", "ИБ Potok5: ведёт процесс командировки, состояние расчёта, журнал обмена, компенсации")
+System(unf, "1С:УНФ", "ИБ unf: выдача аванса, авансовый отчёт, расчёты с подотчётным лицом")
+System(mq, "RabbitMQ", "Брокер: обменник x.travel, команды cmd.* и события evt.*")
+
+System_Ext(hr, "Кадровая система", "Не 1С: сотрудники, оргструктура, период командировки, табельное событие")
+System_Ext(bank, "Банк-имитатор", "Исполняет и отклоняет выплаты сотрудникам")
+
+Rel(emp, portal, "Заявка, отчёт, статусы", "HTTPS")
+Rel(boss, portal, "Согласование", "HTTPS")
+Rel(acc, unf, "Проверка отчёта, выплаты", "тонкий клиент 1С")
+Rel(hrm, hr, "Табель")
+Rel(admin, layer, "Журнал обмена, dlq.*", "тонкий клиент 1С")
+
+Rel(portal, layer, "Заявки, решения, отчёты; лента изменений", "HTTP API, JSON")
+Rel(layer, mq, "Команды cmd.hr.*, cmd.unf.*; приём evt.*", "AMQP")
+Rel(mq, unf, "cmd.unf.* / evt.unf.*", "AMQP")
+Rel(mq, hr, "cmd.hr.* / evt.hr.*", "AMQP")
+Rel(layer, bank, "Платёж", "HTTP, POST /payments")
+Rel(bank, layer, "Результат платежа", "HTTP, подпись")
+
+@enduml

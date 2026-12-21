@@ -1,0 +1,151 @@
+@startuml sequence-travel
+' Business trip: message exchange between systems (course theme 3, integration option V).
+' Exchange numbers O-1..O-14 and routing keys follow 01-requirements.md, appendix "Обмены".
+
+skinparam sequenceArrowThickness 2
+skinparam participantPadding 15
+skinparam BoxPadding 10
+skinparam note {
+  BackgroundColor #FEF9E7
+  BorderColor #B7950B
+}
+
+title Командировки и расходы — обмен между системами
+
+actor "Сотрудник" as Emp
+actor "Руководитель" as Boss
+actor "Бухгалтер" as Acc
+participant "Корпоративный\nпортал" as Portal #D6EAF8
+participant "1С:Прослойка\n(Potok5)" as Layer #FDEBD0
+queue "RabbitMQ\nx.travel" as MQ #F9E79F
+participant "Кадровая\nсистема" as HR #D5F5E3
+participant "1С:УНФ\n(unf)" as UNF #E8DAEF
+participant "Банк-имитатор" as Bank #EAECEE
+
+== 1. Заявка (О-3) ==
+
+Emp -> Portal : заявка: даты, место, бюджет, аванс
+Portal -> Layer : POST /api/v1/trip-requests\nIdempotency-Key
+activate Layer
+Layer -> Layer : ключ уже был?\nсотрудник работает, даты не пересекаются,\nаванс ≤ бюджета
+alt ошибка проверки
+  Layer --> Portal : 422 + причины
+  Portal -> Emp : причины отказа
+else повтор того же ключа
+  Layer --> Portal : 200, та же заявка
+else заявка принята
+  Layer --> Portal : 201, «На согласовании»
+end
+deactivate Layer
+
+== 2. Согласование (О-4) ==
+
+Portal -> Layer : GET /api/v1/changes?since=… (раз в 30 с)
+Boss -> Portal : согласовать / отклонить
+Portal -> Layer : POST /api/v1/approvals/{id}/decision
+Layer -> Layer : история согласований\n(неизменяемая)
+alt отклонена
+  Layer --> Portal : «Отклонена» + комментарий
+else согласована
+  Layer -> Layer : командировка «Запланирована»
+  par О-5: кадровая система
+    Layer -> MQ : cmd.hr.trip.register\nmessage_id, trip_id
+    MQ -> HR : cmd.hr.trip.register
+    note right of HR
+      Кадровая недоступна: сообщение ждёт в q.hr.commands.
+      3 попытки (1, 5, 30 мин) → dlq.hr,
+      администратор отправляет повторно.
+    end note
+    HR -> HR : период командировки,\nтабельное событие
+    HR -> MQ : evt.hr.trip.registered
+    MQ -> Layer : evt.hr.trip.registered
+  else О-6: аванс
+    Layer -> MQ : cmd.unf.advance.prepare
+    MQ -> UNF : cmd.unf.advance.prepare
+    UNF -> UNF : документ выдачи\nденежных средств
+    UNF -> MQ : evt.unf.payout.prepared
+    MQ -> Layer : evt.unf.payout.prepared
+  end
+end
+
+== 3. Выплата аванса (О-7, О-8) ==
+
+Layer -> Bank : POST /payments\nIdempotency-Key = id выплаты
+Bank --> Layer : 202, принят
+Layer -> Layer : выплата «Отправлена на исполнение»
+Bank -> Layer : POST /api/v1/bank/payment-status\n«Оплачена», подпись
+Layer -> Layer : подпись верна, ответ новый →\nвыплата «Оплачена»
+Layer -> MQ : cmd.unf.payout.result
+MQ -> UNF : cmd.unf.payout.result
+UNF -> UNF : расчёты с подотчётным лицом
+Bank -> Layer : повтор того же ответа
+Layer -> Layer : ответ уже обработан —\nзапись в журнал, без проведения
+Layer --> Bank : 200 (дубль)
+
+== 4. Авансовый отчёт (О-9, О-10) ==
+
+Layer -> Layer : по дате окончания:\nкомандировка «Завершена»
+Emp -> Portal : отчёт по статьям + документы
+Portal -> Layer : POST /api/v1/expense-reports\n(документы файлами)
+opt перерасход сверх бюджета
+  Layer --> Portal : шаг согласования перерасхода
+  Boss -> Portal : согласовать перерасход
+  Portal -> Layer : POST /api/v1/approvals/{id}/decision
+end
+Layer -> MQ : cmd.unf.expense_report.register
+MQ -> UNF : cmd.unf.expense_report.register
+Acc -> UNF : проверить отчёт
+alt вернуть на доработку
+  UNF -> MQ : evt.unf.expense_report.returned\n+ комментарий
+  MQ -> Layer : evt.unf.expense_report.returned
+  Layer --> Portal : «Возвращён на доработку»\n(через ленту изменений)
+else утвердить
+  UNF -> UNF : разница с авансом
+  UNF -> MQ : evt.unf.expense_report.approved\n+ сумма к доплате / к возврату
+  MQ -> Layer : evt.unf.expense_report.approved
+end
+
+== 5. Расчёт и закрытие (О-10, О-11) ==
+
+alt к доплате
+  UNF -> MQ : evt.unf.payout.prepared
+  MQ -> Layer : evt.unf.payout.prepared
+  Layer -> Bank : POST /payments (как в разделе 3)
+  Bank -> Layer : результат платежа
+  alt банк отклонил
+    Layer -> MQ : cmd.unf.payout.result «Отклонена» + причина
+    MQ -> UNF : выплата отклонена
+    Acc -> UNF : исправить реквизиты,\nподготовить заново
+  end
+else к возврату
+  Emp -> UNF : возврат остатка на счёт
+  Acc -> UNF : принять поступление
+  UNF -> MQ : evt.unf.advance_return.received
+  MQ -> Layer : evt.unf.advance_return.received
+end
+Layer -> Layer : расчёт «Рассчитано»,\nотчёт «Закрыт»
+Layer --> Portal : итоговый статус\n(через ленту изменений)
+
+== Отмена до начала поездки (О-12) ==
+
+Emp -> Portal : отменить командировку
+Portal -> Layer : POST /api/v1/trips/{id}/cancel
+Layer -> MQ : cmd.hr.trip.cancel
+MQ -> HR : снять период и табельное событие
+alt аванс ещё не ушёл в банк
+  Layer -> MQ : cmd.unf.payout.cancel
+else аванс выплачен
+  Layer -> MQ : cmd.unf.advance_return.request
+  Layer --> Portal : сумма к возврату
+end
+MQ -> UNF : отмена выплаты / запрос возврата
+Layer -> Layer : командировка «Отменена»
+
+note over Portal, Bank
+  Состояние процесса и статусы ведёт только прослойка; портал их показывает.
+  Каждое сообщение и каждая HTTP-команда несут message_id и trip_id:
+  повтор ничего не меняет. Раз в сутки прослойка сверяет состояние
+  с УНФ, кадровой системой и банком (О-14).
+end note
+
+@enduml

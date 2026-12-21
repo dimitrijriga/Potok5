@@ -1,0 +1,66 @@
+@startuml c4-container
+' C4, level 2 - containers: business trips and expenses (course theme 3).
+' Network segments follow the requirements, question 4, restriction 4:
+' portal in DMZ; layer, UNF and RabbitMQ internal; HR system in its own segment; bank outside.
+' Technologies of the portal, HR system and bank simulator are a design choice, not built yet.
+!include <C4/C4_Container>
+
+LAYOUT_WITH_LEGEND()
+
+title Командировки и расходы — C4, уровень 2: контейнеры
+
+Person(emp, "Сотрудник")
+Person(boss, "Руководитель")
+Person(acc, "Бухгалтер")
+Person(admin, "Администратор интеграции")
+
+Container_Ext(bank, "Банк-имитатор", "Python, FastAPI, своя БД", "Платежи с ключом идемпотентности, ответ с подписью")
+
+Boundary(dmz, "DMZ") {
+  Container(spa, "Портал, интерфейс", "React", "Заявка, согласование, авансовый отчёт, личный кабинет")
+  Container(pback, "Портал, серверная часть", "Node.js", "Сессии, загрузка документов, вызовы API прослойки, опрос ленты изменений")
+  ContainerDb(pdb, "БД портала", "PostgreSQL", "Черновики, кэш статусов")
+  Container(rproxy, "Обратный прокси", "nginx", "Снаружи открыт только /api/v1/bank/*")
+}
+
+Boundary(internal, "Внутренний сегмент") {
+  Container(web1c, "Публикация HTTP-сервисов", "Apache + модуль веб-сервера 1С", "/api/v1/* прослойки")
+  Container(layer, "1С:Прослойка", "1С:Предприятие 8.3.27, ИБ Potok5", "Процесс командировки, состояние расчёта, история согласований, журнал обмена, сверка")
+  ContainerDb(ldb, "БД прослойки", "PostgreSQL", "Данные прослойки, журнал обмена")
+  ContainerDb(files, "Хранилище документов", "файловое хранилище", "Сканы чеков; в базе только ссылка")
+  ContainerQueue(mq, "RabbitMQ", "AMQP", "Обменник x.travel; q.hr.commands, q.unf.commands, q.layer.events; dlq.hr, dlq.unf, dlq.layer")
+  Container(unf, "1С:УНФ", "1С:Предприятие 8.3.27, ИБ unf", "Выдача аванса, авансовый отчёт, расчёты с подотчётным лицом")
+  ContainerDb(udb, "БД УНФ", "PostgreSQL", "Учётные данные")
+}
+
+Boundary(hrseg, "Сегмент кадровой системы") {
+  Container(hr, "Кадровая система", "Python, FastAPI", "Сотрудники, оргструктура, период командировки, табель")
+  ContainerDb(hdb, "БД кадровой системы", "PostgreSQL", "Кадровые данные")
+}
+
+Rel(emp, spa, "Заявка, отчёт, статусы", "HTTPS")
+Rel(boss, spa, "Согласование", "HTTPS")
+Rel(spa, pback, "Вызовы API", "HTTPS, JSON")
+Rel(pback, pdb, "Чтение и запись", "SQL")
+Rel(pback, web1c, "POST /trip-requests, /approvals, /expense-reports, /trips/{id}/cancel; GET /changes", "HTTPS, JSON, Idempotency-Key")
+Rel(web1c, layer, "Вызов HTTP-сервиса")
+Rel(layer, ldb, "Чтение и запись", "SQL")
+Rel(layer, files, "Документы")
+
+Rel(layer, mq, "cmd.hr.*, cmd.unf.*", "AMQP, компонента PinkRabbitMQ")
+Rel(mq, layer, "evt.#", "AMQP")
+Rel(mq, unf, "cmd.unf.*", "AMQP, компонента PinkRabbitMQ")
+Rel(unf, mq, "evt.unf.*", "AMQP")
+Rel(mq, hr, "cmd.hr.*", "AMQP")
+Rel(hr, mq, "evt.hr.*", "AMQP")
+Rel(unf, udb, "Чтение и запись", "SQL")
+Rel(hr, hdb, "Чтение и запись", "SQL")
+
+Rel(layer, bank, "POST /payments", "HTTPS, Idempotency-Key")
+Rel(bank, rproxy, "POST /api/v1/bank/payment-status", "HTTPS, подпись")
+Rel(rproxy, web1c, "Только ответы банка")
+
+Rel(acc, unf, "Проверка отчёта, выплаты", "тонкий клиент 1С")
+Rel(admin, layer, "Журнал обмена, dlq.*", "тонкий клиент 1С")
+
+@enduml

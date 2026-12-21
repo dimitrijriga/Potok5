@@ -16,7 +16,7 @@
 | | C4 | [c4-context.puml](c4-context.puml), [c4-container.puml](c4-container.puml) → `c4-context.png`, `c4-container.png` |
 | | Sequence | [sequence-travel.puml](sequence-travel.puml) → `sequence-travel.png` |
 | Archimate | Свой процесс в ArchiMate | [travel-process.archimate](travel-process.archimate) — открывается в Archi, пять видов |
-| Выгрузка артефактов, ADR | Архитектурное решение | ⬜ |
+| Выгрузка артефактов, ADR | Архитектурное решение: процесс и его состояние ведёт прослойка (вариант В) | [ADR-001-process-state-in-layer.md](ADR-001-process-state-in-layer.md) |
 
 ## Схема BPMN
 

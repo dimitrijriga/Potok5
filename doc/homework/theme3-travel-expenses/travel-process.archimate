@@ -1,0 +1,745 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<archimate:model xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:archimate="http://www.archimatetool.com/archimate" name="Командировки и расходы" id="id-model-travel" version="5.0.0">
+  <folder name="Strategy" id="id-f-strategy" type="strategy"/>
+  <folder name="Business" id="id-f-business" type="business">
+    <element xsi:type="archimate:BusinessActor" name="Сотрудник" id="e-emp"/>
+    <element xsi:type="archimate:BusinessActor" name="Руководитель" id="e-boss"/>
+    <element xsi:type="archimate:BusinessActor" name="Бухгалтер" id="e-acc"/>
+    <element xsi:type="archimate:BusinessEvent" name="Нужна командировка" id="e-ev1"/>
+    <element xsi:type="archimate:BusinessProcess" name="Оформление заявки на командировку" id="e-p1"/>
+    <element xsi:type="archimate:BusinessProcess" name="Согласование заявки" id="e-p2"/>
+    <element xsi:type="archimate:BusinessProcess" name="Регистрация командировки в табеле" id="e-p3"/>
+    <element xsi:type="archimate:BusinessProcess" name="Выдача аванса" id="e-p4"/>
+    <element xsi:type="archimate:BusinessProcess" name="Авансовый отчёт" id="e-p5"/>
+    <element xsi:type="archimate:BusinessProcess" name="Проверка и утверждение отчёта" id="e-p6"/>
+    <element xsi:type="archimate:BusinessProcess" name="Окончательный расчёт: доплата или возврат" id="e-p7"/>
+    <element xsi:type="archimate:BusinessEvent" name="Расчёты по командировке закрыты" id="e-ev2"/>
+    <element xsi:type="archimate:BusinessEvent" name="Заявка отклонена" id="e-ev3"/>
+    <element xsi:type="archimate:BusinessObject" name="Заявка на командировку" id="e-o1"/>
+    <element xsi:type="archimate:BusinessObject" name="Авансовый отчёт и подтверждающие документы" id="e-o2"/>
+  </folder>
+  <folder name="Application" id="id-f-application" type="application">
+    <element xsi:type="archimate:ApplicationService" name="Заявка онлайн" id="e-s1"/>
+    <element xsi:type="archimate:ApplicationService" name="Согласование онлайн" id="e-s2"/>
+    <element xsi:type="archimate:ApplicationService" name="Учёт периодов командировок и табеля" id="e-s3"/>
+    <element xsi:type="archimate:ApplicationService" name="Подготовка выплат" id="e-s4"/>
+    <element xsi:type="archimate:ApplicationService" name="Авансовый отчёт онлайн" id="e-s5"/>
+    <element xsi:type="archimate:ApplicationService" name="Учёт авансовых отчётов" id="e-s6"/>
+    <element xsi:type="archimate:ApplicationService" name="Исполнение платежей" id="e-s7"/>
+    <element xsi:type="archimate:ApplicationService" name="Состояние командировки и расчётов" id="e-s8"/>
+    <element xsi:type="archimate:ApplicationComponent" name="Корпоративный портал (React)" id="e-portal"/>
+    <element xsi:type="archimate:ApplicationComponent" name="1С:Прослойка (Potok5)" id="e-layer"/>
+    <element xsi:type="archimate:ApplicationComponent" name="1С:УНФ" id="e-unf"/>
+    <element xsi:type="archimate:ApplicationComponent" name="Кадровая система (не 1С)" id="e-hr"/>
+    <element xsi:type="archimate:ApplicationComponent" name="Банк-имитатор" id="e-bank"/>
+    <element xsi:type="archimate:ApplicationComponent" name="Брокер сообщений: x.travel (topic)" id="e-broker"/>
+    <element xsi:type="archimate:ApplicationInterface" name="«API» HTTP API прослойки /api/v1/*" id="e-if-lp"/>
+    <element xsi:type="archimate:ApplicationInterface" name="«API» /api/v1/bank/payment-status" id="e-if-lb"/>
+    <element xsi:type="archimate:ApplicationInterface" name="«API» банка: POST /payments" id="e-if-bank"/>
+    <element xsi:type="archimate:ApplicationEvent" name="Событие evt.* из брокера или вызов HTTP API" id="e-ae"/>
+    <element xsi:type="archimate:ApplicationProcess" name="Оркестрация командировки: шаг процесса, команды cmd.*, ожидание ответов" id="e-orch"/>
+    <element xsi:type="archimate:ApplicationProcess" name="Компенсации: снять регистрацию, отменить выплату, запросить возврат аванса" id="e-comp"/>
+    <element xsi:type="archimate:DataObject" name="Состояние командировки (trip_id): статусы, расчёт, идентификаторы в системах" id="e-d-state"/>
+    <element xsi:type="archimate:DataObject" name="Заявка (JSON)" id="e-d-req"/>
+    <element xsi:type="archimate:DataObject" name="Авансовый отчёт (JSON + файлы)" id="e-d-rep"/>
+  </folder>
+  <folder name="Technology &amp; Physical" id="id-f-technology" type="technology">
+    <element xsi:type="archimate:Node" name="Сервер портала" id="e-n0"/>
+    <element xsi:type="archimate:Node" name="Сервер 1С" id="e-n1"/>
+    <element xsi:type="archimate:Node" name="Сервер СУБД" id="e-n2"/>
+    <element xsi:type="archimate:Node" name="Сервер брокера" id="e-n3"/>
+    <element xsi:type="archimate:Node" name="Сервер кадровой системы" id="e-n4"/>
+    <element xsi:type="archimate:Node" name="Сервер банка-имитатора" id="e-n5"/>
+    <element xsi:type="archimate:SystemSoftware" name="Node.js" id="e-ss-node"/>
+    <element xsi:type="archimate:SystemSoftware" name="nginx: обратный прокси, к 1С — только /api/v1/bank/*" id="e-ss-nginx"/>
+    <element xsi:type="archimate:SystemSoftware" name="1С:Предприятие 8.3.27, кластер" id="e-ss-1c"/>
+    <element xsi:type="archimate:SystemSoftware" name="Apache + модуль веб-сервера 1С" id="e-ss-apache"/>
+    <element xsi:type="archimate:SystemSoftware" name="PostgreSQL" id="e-ss-pg"/>
+    <element xsi:type="archimate:SystemSoftware" name="RabbitMQ 4" id="e-ss-mq"/>
+    <element xsi:type="archimate:Artifact" name="Сборка портала" id="e-art-portal"/>
+    <element xsi:type="archimate:Artifact" name="Конфигурация прослойки" id="e-art-layer"/>
+    <element xsi:type="archimate:Artifact" name="Конфигурация УНФ" id="e-art-unf"/>
+    <element xsi:type="archimate:Artifact" name="x.travel: обменник, очереди, dlq.*" id="e-art-mq"/>
+    <element xsi:type="archimate:Artifact" name="Приложение кадровой системы" id="e-art-hr"/>
+    <element xsi:type="archimate:Artifact" name="Приложение банка-имитатора" id="e-art-bank"/>
+  </folder>
+  <folder name="Motivation" id="id-f-motivation" type="motivation">
+    <element xsi:type="archimate:Stakeholder" name="Сотрудники" id="e-sh1"/>
+    <element xsi:type="archimate:Stakeholder" name="Руководители" id="e-sh2"/>
+    <element xsi:type="archimate:Stakeholder" name="Финансовый отдел" id="e-sh3"/>
+    <element xsi:type="archimate:Stakeholder" name="Кадровая служба" id="e-sh4"/>
+    <element xsi:type="archimate:Driver" name="Долгое оформление командировок и расчётов" id="e-dr1"/>
+    <element xsi:type="archimate:Driver" name="Ошибки в выплатах и табеле" id="e-dr2"/>
+    <element xsi:type="archimate:Assessment" name="Заявку согласуют по почте, аванс — через 5 рабочих дней" id="e-as1"/>
+    <element xsi:type="archimate:Assessment" name="Расчёты по командировке закрываются за 25 рабочих дней" id="e-as2"/>
+    <element xsi:type="archimate:Assessment" name="Бухгалтерия переносит заявки в учёт вручную — риск двойной выплаты" id="e-as3"/>
+    <element xsi:type="archimate:Assessment" name="Табель сверяют с бухгалтерией вручную" id="e-as4"/>
+    <element xsi:type="archimate:Goal" name="Быстрое оформление и расчёт командировок" id="e-g1"/>
+    <element xsi:type="archimate:Goal" name="Точные выплаты и табель" id="e-g2"/>
+    <element xsi:type="archimate:Outcome" name="БТ-1: от заявки до аванса — 1 рабочий день вместо 5" id="e-oc1"/>
+    <element xsi:type="archimate:Outcome" name="БТ-2: расчёты закрыты за 10 рабочих дней вместо 25" id="e-oc2"/>
+    <element xsi:type="archimate:Outcome" name="БТ-3: 0 выплат без согласования и 0 двойных выплат" id="e-oc3"/>
+    <element xsi:type="archimate:Outcome" name="БТ-4: 100&#160;% командировок в табеле до начала" id="e-oc4"/>
+    <element xsi:type="archimate:Principle" name="Процесс и состояние расчётов ведёт прослойка, системы обмениваются только через неё" id="e-pr1"/>
+    <element xsi:type="archimate:Requirement" name="Заявка, согласование и авансовый отчёт — онлайн на портале" id="e-r1"/>
+    <element xsi:type="archimate:Requirement" name="Авансовый отчёт попадает в УНФ без ручного ввода, разница с авансом считается автоматически" id="e-r5"/>
+    <element xsi:type="archimate:Requirement" name="Выплата только после согласования, у каждого платежа ключ идемпотентности" id="e-r2"/>
+    <element xsi:type="archimate:Requirement" name="Командировка регистрируется в кадровой системе автоматически, с повтором при недоступности" id="e-r3"/>
+    <element xsi:type="archimate:Requirement" name="Обмен с УНФ и кадровой системой — через RabbitMQ: 3 повтора, dlq.*, защита от дублей по message_id" id="e-r6"/>
+    <element xsi:type="archimate:Constraint" name="Кадровая система — не 1С, со своей базой" id="e-cs1"/>
+    <element xsi:type="archimate:Constraint" name="Банк — во внешней сети, к прослойке только через /api/v1/bank/*" id="e-cs2"/>
+  </folder>
+  <folder name="Implementation &amp; Migration" id="id-f-impl" type="implementation_migration"/>
+  <folder name="Other" id="id-f-other" type="other">
+    <element xsi:type="archimate:Junction" name="Решение руководителя" id="e-j1" type="or"/>
+    <element xsi:type="archimate:Grouping" name="DMZ" id="e-gr-dmz"/>
+    <element xsi:type="archimate:Grouping" name="Внутренний сегмент" id="e-gr-int"/>
+    <element xsi:type="archimate:Grouping" name="Сегмент кадровой системы" id="e-gr-hr"/>
+    <element xsi:type="archimate:Grouping" name="Интернет" id="e-gr-inet"/>
+  </folder>
+  <folder name="Relations" id="id-f-relations" type="relations">
+    <!-- business process chain with the manager's decision -->
+    <element xsi:type="archimate:TriggeringRelationship" id="r-t1" source="e-ev1" target="e-p1"/>
+    <element xsi:type="archimate:TriggeringRelationship" id="r-t2" source="e-p1" target="e-p2"/>
+    <element xsi:type="archimate:TriggeringRelationship" id="r-tj1" source="e-p2" target="e-j1"/>
+    <element xsi:type="archimate:TriggeringRelationship" name="согласовано" id="r-tj2" source="e-j1" target="e-p3"/>
+    <element xsi:type="archimate:TriggeringRelationship" name="отклонено" id="r-tj3" source="e-j1" target="e-ev3"/>
+    <element xsi:type="archimate:TriggeringRelationship" id="r-t4" source="e-p3" target="e-p4"/>
+    <element xsi:type="archimate:TriggeringRelationship" id="r-t5" source="e-p4" target="e-p5"/>
+    <element xsi:type="archimate:TriggeringRelationship" id="r-t6" source="e-p5" target="e-p6"/>
+    <element xsi:type="archimate:TriggeringRelationship" id="r-t7" source="e-p6" target="e-p7"/>
+    <element xsi:type="archimate:TriggeringRelationship" id="r-t8" source="e-p7" target="e-ev2"/>
+    <element xsi:type="archimate:AssignmentRelationship" id="r-a1" source="e-emp" target="e-p1"/>
+    <element xsi:type="archimate:AssignmentRelationship" id="r-a2" source="e-boss" target="e-p2"/>
+    <element xsi:type="archimate:AssignmentRelationship" id="r-a4" source="e-emp" target="e-p5"/>
+    <element xsi:type="archimate:AssignmentRelationship" id="r-a5" source="e-acc" target="e-p6"/>
+    <element xsi:type="archimate:AccessRelationship" id="r-ac1" source="e-p1" target="e-o1"/>
+    <element xsi:type="archimate:AccessRelationship" id="r-ac2" source="e-p2" target="e-o1" accessType="3"/>
+    <element xsi:type="archimate:AccessRelationship" id="r-ac3" source="e-p5" target="e-o2"/>
+    <element xsi:type="archimate:AccessRelationship" id="r-ac4" source="e-p6" target="e-o2" accessType="3"/>
+    <!-- application services serve business processes -->
+    <element xsi:type="archimate:ServingRelationship" id="r-v1" source="e-s1" target="e-p1"/>
+    <element xsi:type="archimate:ServingRelationship" id="r-v2" source="e-s2" target="e-p2"/>
+    <element xsi:type="archimate:ServingRelationship" id="r-v3" source="e-s3" target="e-p3"/>
+    <element xsi:type="archimate:ServingRelationship" id="r-v4" source="e-s4" target="e-p4"/>
+    <element xsi:type="archimate:ServingRelationship" id="r-v5" source="e-s5" target="e-p5"/>
+    <element xsi:type="archimate:ServingRelationship" id="r-v6" source="e-s6" target="e-p6"/>
+    <element xsi:type="archimate:ServingRelationship" id="r-v7" source="e-s7" target="e-p7"/>
+    <element xsi:type="archimate:ServingRelationship" id="r-v8" source="e-s8" target="e-p7"/>
+    <element xsi:type="archimate:ServingRelationship" id="r-v9" source="e-s4" target="e-p7"/>
+    <element xsi:type="archimate:ServingRelationship" id="r-v10" source="e-s7" target="e-p4"/>
+    <element xsi:type="archimate:RealizationRelationship" id="r-z1" source="e-portal" target="e-s1"/>
+    <element xsi:type="archimate:RealizationRelationship" id="r-z2" source="e-portal" target="e-s2"/>
+    <element xsi:type="archimate:RealizationRelationship" id="r-z3" source="e-hr" target="e-s3"/>
+    <element xsi:type="archimate:RealizationRelationship" id="r-z4" source="e-unf" target="e-s4"/>
+    <element xsi:type="archimate:RealizationRelationship" id="r-z5" source="e-portal" target="e-s5"/>
+    <element xsi:type="archimate:RealizationRelationship" id="r-z6" source="e-unf" target="e-s6"/>
+    <element xsi:type="archimate:RealizationRelationship" id="r-z7" source="e-bank" target="e-s7"/>
+    <element xsi:type="archimate:RealizationRelationship" id="r-z8" source="e-layer" target="e-s8"/>
+    <!-- integration: interfaces (request) and flows (data), one flow per direction -->
+    <element xsi:type="archimate:CompositionRelationship" id="r-c1" source="e-layer" target="e-if-lp"/>
+    <element xsi:type="archimate:CompositionRelationship" id="r-c2" source="e-layer" target="e-if-lb"/>
+    <element xsi:type="archimate:CompositionRelationship" id="r-c3" source="e-bank" target="e-if-bank"/>
+    <element xsi:type="archimate:ServingRelationship" id="r-i1" source="e-if-lp" target="e-portal"/>
+    <element xsi:type="archimate:ServingRelationship" id="r-i2" source="e-if-lb" target="e-bank"/>
+    <element xsi:type="archimate:ServingRelationship" id="r-i3" source="e-if-bank" target="e-layer"/>
+    <element xsi:type="archimate:FlowRelationship" name="заявка, решения, отчёт (JSON)" id="r-f1" source="e-portal" target="e-layer"/>
+    <element xsi:type="archimate:FlowRelationship" name="статусы (GET /changes)" id="r-f1b" source="e-layer" target="e-portal"/>
+    <element xsi:type="archimate:FlowRelationship" name="cmd.*" id="r-f2" source="e-layer" target="e-broker"/>
+    <element xsi:type="archimate:FlowRelationship" name="evt.*" id="r-f2b" source="e-broker" target="e-layer"/>
+    <element xsi:type="archimate:FlowRelationship" name="cmd.hr.*" id="r-f3" source="e-broker" target="e-hr"/>
+    <element xsi:type="archimate:FlowRelationship" name="evt.hr.*" id="r-f3b" source="e-hr" target="e-broker"/>
+    <element xsi:type="archimate:FlowRelationship" name="cmd.unf.*" id="r-f4" source="e-broker" target="e-unf"/>
+    <element xsi:type="archimate:FlowRelationship" name="evt.unf.*" id="r-f4b" source="e-unf" target="e-broker"/>
+    <element xsi:type="archimate:FlowRelationship" name="платёж (Idempotency-Key)" id="r-f5" source="e-layer" target="e-bank"/>
+    <element xsi:type="archimate:FlowRelationship" name="результат платежа (подпись)" id="r-f5b" source="e-bank" target="e-layer"/>
+    <!-- orchestration inside the layer -->
+    <element xsi:type="archimate:TriggeringRelationship" id="r-o1" source="e-ae" target="e-orch"/>
+    <element xsi:type="archimate:TriggeringRelationship" name="отмена или отказ" id="r-o2" source="e-orch" target="e-comp"/>
+    <element xsi:type="archimate:AssignmentRelationship" id="r-o3" source="e-layer" target="e-orch"/>
+    <element xsi:type="archimate:AssignmentRelationship" id="r-o4" source="e-layer" target="e-comp"/>
+    <element xsi:type="archimate:AccessRelationship" id="r-o5" source="e-orch" target="e-d-state" accessType="3"/>
+    <element xsi:type="archimate:AccessRelationship" id="r-o6" source="e-layer" target="e-d-req" accessType="1"/>
+    <element xsi:type="archimate:AccessRelationship" id="r-o7" source="e-layer" target="e-d-rep" accessType="1"/>
+    <element xsi:type="archimate:RealizationRelationship" id="r-o8" source="e-d-req" target="e-o1"/>
+    <element xsi:type="archimate:RealizationRelationship" id="r-o9" source="e-d-rep" target="e-o2"/>
+    <!-- technology: zones, nodes, software, artifacts -->
+    <element xsi:type="archimate:AggregationRelationship" id="r-g1" source="e-gr-dmz" target="e-n0"/>
+    <element xsi:type="archimate:AggregationRelationship" id="r-g2" source="e-gr-int" target="e-n1"/>
+    <element xsi:type="archimate:AggregationRelationship" id="r-g3" source="e-gr-int" target="e-n2"/>
+    <element xsi:type="archimate:AggregationRelationship" id="r-g4" source="e-gr-int" target="e-n3"/>
+    <element xsi:type="archimate:AggregationRelationship" id="r-g5" source="e-gr-hr" target="e-n4"/>
+    <element xsi:type="archimate:AggregationRelationship" id="r-g6" source="e-gr-inet" target="e-n5"/>
+    <element xsi:type="archimate:AggregationRelationship" id="r-k1" source="e-n0" target="e-ss-node"/>
+    <element xsi:type="archimate:AggregationRelationship" id="r-k2" source="e-n0" target="e-ss-nginx"/>
+    <element xsi:type="archimate:AggregationRelationship" id="r-k3" source="e-n1" target="e-ss-1c"/>
+    <element xsi:type="archimate:AggregationRelationship" id="r-k4" source="e-n1" target="e-ss-apache"/>
+    <element xsi:type="archimate:AggregationRelationship" id="r-k5" source="e-n2" target="e-ss-pg"/>
+    <element xsi:type="archimate:AggregationRelationship" id="r-k6" source="e-n3" target="e-ss-mq"/>
+    <element xsi:type="archimate:AssignmentRelationship" id="r-k7" source="e-n0" target="e-art-portal"/>
+    <element xsi:type="archimate:AssignmentRelationship" id="r-k8" source="e-n1" target="e-art-layer"/>
+    <element xsi:type="archimate:AssignmentRelationship" id="r-k9" source="e-n1" target="e-art-unf"/>
+    <element xsi:type="archimate:AssignmentRelationship" id="r-k10" source="e-n3" target="e-art-mq"/>
+    <element xsi:type="archimate:AssignmentRelationship" id="r-k11" source="e-n4" target="e-art-hr"/>
+    <element xsi:type="archimate:AssignmentRelationship" id="r-k12" source="e-n5" target="e-art-bank"/>
+    <element xsi:type="archimate:RealizationRelationship" id="r-ar1" source="e-art-portal" target="e-portal"/>
+    <element xsi:type="archimate:RealizationRelationship" id="r-ar2" source="e-art-layer" target="e-layer"/>
+    <element xsi:type="archimate:RealizationRelationship" id="r-ar3" source="e-art-unf" target="e-unf"/>
+    <element xsi:type="archimate:RealizationRelationship" id="r-ar4" source="e-art-mq" target="e-broker"/>
+    <element xsi:type="archimate:RealizationRelationship" id="r-ar5" source="e-art-hr" target="e-hr"/>
+    <element xsi:type="archimate:RealizationRelationship" id="r-ar6" source="e-art-bank" target="e-bank"/>
+    <element xsi:type="archimate:ServingRelationship" id="r-ts1" source="e-ss-pg" target="e-ss-1c"/>
+    <element xsi:type="archimate:ServingRelationship" id="r-ts2" source="e-ss-nginx" target="e-ss-apache"/>
+    <element xsi:type="archimate:ServingRelationship" id="r-ts3" source="e-ss-node" target="e-portal"/>
+    <element xsi:type="archimate:ServingRelationship" id="r-ts4" source="e-ss-1c" target="e-layer"/>
+    <element xsi:type="archimate:ServingRelationship" id="r-ts5" source="e-ss-1c" target="e-unf"/>
+    <element xsi:type="archimate:ServingRelationship" id="r-ts6" source="e-ss-apache" target="e-layer"/>
+    <element xsi:type="archimate:ServingRelationship" id="r-ts7" source="e-ss-mq" target="e-broker"/>
+    <!-- motivation -->
+    <element xsi:type="archimate:AssociationRelationship" id="r-m-a1" source="e-sh1" target="e-dr1"/>
+    <element xsi:type="archimate:AssociationRelationship" id="r-m-a2" source="e-sh2" target="e-dr1"/>
+    <element xsi:type="archimate:AssociationRelationship" id="r-m-a3" source="e-sh3" target="e-dr2"/>
+    <element xsi:type="archimate:AssociationRelationship" id="r-m-a4" source="e-sh4" target="e-dr2"/>
+    <element xsi:type="archimate:AssociationRelationship" id="r-m-a5" source="e-as1" target="e-dr1"/>
+    <element xsi:type="archimate:AssociationRelationship" id="r-m-a6" source="e-as2" target="e-dr1"/>
+    <element xsi:type="archimate:AssociationRelationship" id="r-m-a7" source="e-as3" target="e-dr2"/>
+    <element xsi:type="archimate:AssociationRelationship" id="r-m-a8" source="e-as4" target="e-dr2"/>
+    <element xsi:type="archimate:InfluenceRelationship" id="r-m-i1" source="e-as1" target="e-g1"/>
+    <element xsi:type="archimate:InfluenceRelationship" id="r-m-i2" source="e-as2" target="e-g1"/>
+    <element xsi:type="archimate:InfluenceRelationship" id="r-m-i3" source="e-as3" target="e-g2"/>
+    <element xsi:type="archimate:InfluenceRelationship" id="r-m-i4" source="e-as4" target="e-g2"/>
+    <element xsi:type="archimate:RealizationRelationship" id="r-m-o1" source="e-oc1" target="e-g1"/>
+    <element xsi:type="archimate:RealizationRelationship" id="r-m-o2" source="e-oc2" target="e-g1"/>
+    <element xsi:type="archimate:RealizationRelationship" id="r-m-o3" source="e-oc3" target="e-g2"/>
+    <element xsi:type="archimate:RealizationRelationship" id="r-m-o4" source="e-oc4" target="e-g2"/>
+    <element xsi:type="archimate:RealizationRelationship" id="r-m-q1" source="e-r1" target="e-oc1"/>
+    <element xsi:type="archimate:RealizationRelationship" id="r-m-q2" source="e-r1" target="e-oc2"/>
+    <element xsi:type="archimate:RealizationRelationship" id="r-m-q3" source="e-r5" target="e-oc2"/>
+    <element xsi:type="archimate:RealizationRelationship" id="r-m-q4" source="e-r2" target="e-oc3"/>
+    <element xsi:type="archimate:RealizationRelationship" id="r-m-q5" source="e-r3" target="e-oc4"/>
+    <element xsi:type="archimate:RealizationRelationship" id="r-m-q6" source="e-pr1" target="e-oc3"/>
+    <element xsi:type="archimate:RealizationRelationship" id="r-m-q7" source="e-r6" target="e-pr1"/>
+    <element xsi:type="archimate:RealizationRelationship" id="r-m-c1" source="e-portal" target="e-r1"/>
+    <element xsi:type="archimate:RealizationRelationship" id="r-m-c2" source="e-unf" target="e-r5"/>
+    <element xsi:type="archimate:RealizationRelationship" id="r-m-c3" source="e-bank" target="e-r2"/>
+    <element xsi:type="archimate:RealizationRelationship" id="r-m-c4" source="e-hr" target="e-r3"/>
+    <element xsi:type="archimate:RealizationRelationship" id="r-m-c5" source="e-layer" target="e-r6"/>
+    <element xsi:type="archimate:RealizationRelationship" id="r-m-c6" source="e-layer" target="e-r2"/>
+    <element xsi:type="archimate:AssociationRelationship" id="r-m-c7" source="e-hr" target="e-cs1"/>
+    <element xsi:type="archimate:AssociationRelationship" id="r-m-c8" source="e-bank" target="e-cs2"/>
+  </folder>
+  <folder name="Views" id="id-f-views" type="diagrams">
+
+    <!-- ============ View 1: layered view ============ -->
+    <element xsi:type="archimate:ArchimateDiagramModel" name="1. Командировка: процесс, роли и приложения" id="v1">
+      <child xsi:type="archimate:DiagramObject" id="v1-emp-a" archimateElement="e-emp">
+        <bounds x="170" y="20" width="150" height="55"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c1-a1" source="v1-emp-a" target="v1-p1" archimateRelationship="r-a1"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="v1-boss" archimateElement="e-boss">
+        <bounds x="345" y="20" width="150" height="55"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c1-a2" source="v1-boss" target="v1-p2" archimateRelationship="r-a2"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="v1-emp-b" archimateElement="e-emp">
+        <bounds x="985" y="20" width="150" height="55"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c1-a4" source="v1-emp-b" target="v1-p5" archimateRelationship="r-a4"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="v1-acc" archimateElement="e-acc">
+        <bounds x="1160" y="20" width="150" height="55"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c1-a5" source="v1-acc" target="v1-p6" archimateRelationship="r-a5"/>
+      </child>
+
+      <child xsi:type="archimate:DiagramObject" id="v1-ev1" archimateElement="e-ev1">
+        <bounds x="15" y="140" width="140" height="60"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c1-t1" source="v1-ev1" target="v1-p1" archimateRelationship="r-t1"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="v1-p1" targetConnections="c1-t1 c1-a1 c1-v1" archimateElement="e-p1">
+        <bounds x="170" y="140" width="150" height="60"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c1-t2" source="v1-p1" target="v1-p2" archimateRelationship="r-t2"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c1-ac1" source="v1-p1" target="v1-o1" archimateRelationship="r-ac1"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="v1-p2" targetConnections="c1-t2 c1-a2 c1-v2" archimateElement="e-p2">
+        <bounds x="345" y="140" width="150" height="60"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c1-tj" source="v1-p2" target="v1-j1" archimateRelationship="r-tj1"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c1-ac2" source="v1-p2" target="v1-o1" archimateRelationship="r-ac2"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="v1-j1" targetConnections="c1-tj" archimateElement="e-j1">
+        <bounds x="530" y="163" width="15" height="15"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c1-tj2" source="v1-j1" target="v1-p3" archimateRelationship="r-tj2"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c1-tj3" source="v1-j1" target="v1-ev3" archimateRelationship="r-tj3"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="v1-ev3" targetConnections="c1-tj3" archimateElement="e-ev3">
+        <bounds x="467" y="240" width="120" height="55"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="v1-p3" targetConnections="c1-tj2 c1-v3" archimateElement="e-p3">
+        <bounds x="635" y="140" width="150" height="60"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c1-t4" source="v1-p3" target="v1-p4" archimateRelationship="r-t4"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="v1-p4" targetConnections="c1-t4 c1-v4" archimateElement="e-p4">
+        <bounds x="810" y="140" width="150" height="60"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c1-t5" source="v1-p4" target="v1-p5" archimateRelationship="r-t5"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="v1-p5" targetConnections="c1-t5 c1-a4 c1-v5" archimateElement="e-p5">
+        <bounds x="985" y="140" width="150" height="60"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c1-t6" source="v1-p5" target="v1-p6" archimateRelationship="r-t6"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c1-ac3" source="v1-p5" target="v1-o2" archimateRelationship="r-ac3"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="v1-p6" targetConnections="c1-t6 c1-a5 c1-v6" archimateElement="e-p6">
+        <bounds x="1160" y="140" width="150" height="60"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c1-t7" source="v1-p6" target="v1-p7" archimateRelationship="r-t7"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c1-ac4" source="v1-p6" target="v1-o2" archimateRelationship="r-ac4"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="v1-p7" targetConnections="c1-t7 c1-v7 c1-v8" archimateElement="e-p7">
+        <bounds x="1335" y="140" width="150" height="60"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c1-t8" source="v1-p7" target="v1-ev2" archimateRelationship="r-t8"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="v1-ev2" targetConnections="c1-t8" archimateElement="e-ev2">
+        <bounds x="1510" y="140" width="130" height="60"/>
+      </child>
+
+      <child xsi:type="archimate:DiagramObject" id="v1-o1" targetConnections="c1-ac1 c1-ac2" archimateElement="e-o1">
+        <bounds x="257" y="240" width="150" height="55"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="v1-o2" targetConnections="c1-ac3 c1-ac4" archimateElement="e-o2">
+        <bounds x="1057" y="240" width="180" height="70"/>
+      </child>
+
+      <child xsi:type="archimate:DiagramObject" id="v1-s1" targetConnections="c1-z1" archimateElement="e-s1">
+        <bounds x="170" y="340" width="150" height="55"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c1-v1" source="v1-s1" target="v1-p1" archimateRelationship="r-v1"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="v1-s2" targetConnections="c1-z2" archimateElement="e-s2">
+        <bounds x="345" y="340" width="150" height="55"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c1-v2" source="v1-s2" target="v1-p2" archimateRelationship="r-v2"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="v1-s3" targetConnections="c1-z3" archimateElement="e-s3">
+        <bounds x="635" y="340" width="150" height="55"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c1-v3" source="v1-s3" target="v1-p3" archimateRelationship="r-v3"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="v1-s4" targetConnections="c1-z4" archimateElement="e-s4">
+        <bounds x="810" y="340" width="150" height="55"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c1-v4" source="v1-s4" target="v1-p4" archimateRelationship="r-v4"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="v1-s5" targetConnections="c1-z5" archimateElement="e-s5">
+        <bounds x="985" y="340" width="150" height="55"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c1-v5" source="v1-s5" target="v1-p5" archimateRelationship="r-v5"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="v1-s6" targetConnections="c1-z6" archimateElement="e-s6">
+        <bounds x="1160" y="340" width="150" height="55"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c1-v6" source="v1-s6" target="v1-p6" archimateRelationship="r-v6"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="v1-s7" targetConnections="c1-z7" archimateElement="e-s7">
+        <bounds x="1335" y="340" width="150" height="55"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c1-v7" source="v1-s7" target="v1-p7" archimateRelationship="r-v7"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="v1-s8" targetConnections="c1-z8" archimateElement="e-s8">
+        <bounds x="1510" y="340" width="150" height="55"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c1-v8" source="v1-s8" target="v1-p7" archimateRelationship="r-v8"/>
+      </child>
+
+      <child xsi:type="archimate:DiagramObject" id="v1-portal-a" archimateElement="e-portal">
+        <bounds x="257" y="470" width="150" height="60"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c1-z1" source="v1-portal-a" target="v1-s1" archimateRelationship="r-z1"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c1-z2" source="v1-portal-a" target="v1-s2" archimateRelationship="r-z2"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="v1-hr" archimateElement="e-hr">
+        <bounds x="635" y="470" width="150" height="60"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c1-z3" source="v1-hr" target="v1-s3" archimateRelationship="r-z3"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="v1-unf-a" archimateElement="e-unf">
+        <bounds x="810" y="470" width="150" height="60"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c1-z4" source="v1-unf-a" target="v1-s4" archimateRelationship="r-z4"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="v1-portal-b" archimateElement="e-portal">
+        <bounds x="985" y="470" width="150" height="60"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c1-z5" source="v1-portal-b" target="v1-s5" archimateRelationship="r-z5"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="v1-unf-b" archimateElement="e-unf">
+        <bounds x="1160" y="470" width="150" height="60"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c1-z6" source="v1-unf-b" target="v1-s6" archimateRelationship="r-z6"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="v1-bank" archimateElement="e-bank">
+        <bounds x="1335" y="470" width="150" height="60"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c1-z7" source="v1-bank" target="v1-s7" archimateRelationship="r-z7"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="v1-layer" archimateElement="e-layer">
+        <bounds x="1510" y="470" width="150" height="60"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c1-z8" source="v1-layer" target="v1-s8" archimateRelationship="r-z8"/>
+      </child>
+      <child xsi:type="archimate:Note" id="v1-note">
+        <bounds x="20" y="570" width="900" height="75"/>
+        <content>Сверху вниз: бизнес-слой (кто и что делает), прикладные сервисы, системы. Регистрация в табеле, выдача аванса и окончательный расчёт идут без участия людей — их выполняют системы.
+Сотрудник, портал и УНФ показаны дважды (копии), чтобы связи не пересекались. Обмен между системами — вид 2, оркестрация в прослойке — вид 5.</content>
+      </child>
+    </element>
+
+    <!-- ============ View 2: application integration ============ -->
+    <element xsi:type="archimate:ArchimateDiagramModel" name="2. Командировка: интеграция приложений" id="v2">
+      <child xsi:type="archimate:DiagramObject" id="v2-if-lp" targetConnections="c2-cp" archimateElement="e-if-lp">
+        <bounds x="300" y="20" width="180" height="55"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c2-sp" source="v2-if-lp" target="v2-portal" archimateRelationship="r-i1"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="v2-if-lb" targetConnections="c2-cb" archimateElement="e-if-lb">
+        <bounds x="580" y="20" width="180" height="55"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c2-sb" source="v2-if-lb" target="v2-bank" archimateRelationship="r-i2"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="v2-portal" targetConnections="c2-sp c2-f1b" archimateElement="e-portal">
+        <bounds x="40" y="130" width="180" height="80"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c2-f1" source="v2-portal" target="v2-layer" archimateRelationship="r-f1">
+          <bendpoint startX="110" startY="-20" endX="-430" endY="-20"/>
+          <bendpoint startX="420" startY="-20" endX="-120" endY="-20"/>
+        </sourceConnection>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="v2-layer" targetConnections="c2-sk c2-f1 c2-f2b c2-f5b" archimateElement="e-layer">
+        <bounds x="560" y="130" width="220" height="80"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c2-cp" source="v2-layer" target="v2-if-lp" archimateRelationship="r-c1"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c2-cb" source="v2-layer" target="v2-if-lb" archimateRelationship="r-c2"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c2-f1b" source="v2-layer" target="v2-portal" archimateRelationship="r-f1b">
+          <bendpoint startX="-120" startY="20" endX="420" endY="20"/>
+          <bendpoint startX="-430" startY="20" endX="110" endY="20"/>
+        </sourceConnection>
+        <sourceConnection xsi:type="archimate:Connection" id="c2-f2" source="v2-layer" target="v2-broker" archimateRelationship="r-f2">
+          <bendpoint startX="-20" startY="50" endX="-20" endY="-110"/>
+          <bendpoint startX="-20" startY="120" endX="-20" endY="-40"/>
+        </sourceConnection>
+        <sourceConnection xsi:type="archimate:Connection" id="c2-f5" source="v2-layer" target="v2-bank" archimateRelationship="r-f5">
+          <bendpoint startX="120" startY="5" endX="-400" endY="5"/>
+          <bendpoint startX="420" startY="5" endX="-100" endY="5"/>
+        </sourceConnection>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="v2-bank" targetConnections="c2-sb c2-f5" archimateElement="e-bank">
+        <bounds x="1100" y="130" width="180" height="80"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c2-ck" source="v2-bank" target="v2-if-bank" archimateRelationship="r-c3"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c2-f5b" source="v2-bank" target="v2-layer" archimateRelationship="r-f5b">
+          <bendpoint startX="-100" startY="30" endX="420" endY="30"/>
+          <bendpoint startX="-400" startY="30" endX="120" endY="30"/>
+        </sourceConnection>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="v2-if-bank" targetConnections="c2-ck" archimateElement="e-if-bank">
+        <bounds x="1100" y="330" width="180" height="55"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c2-sk" source="v2-if-bank" target="v2-layer" archimateRelationship="r-i3"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="v2-broker" targetConnections="c2-f2 c2-f3b c2-f4b" archimateElement="e-broker">
+        <bounds x="560" y="300" width="220" height="60"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c2-f2b" source="v2-broker" target="v2-layer" archimateRelationship="r-f2b">
+          <bendpoint startX="20" startY="-40" endX="20" endY="120"/>
+          <bendpoint startX="20" startY="-110" endX="20" endY="50"/>
+        </sourceConnection>
+        <sourceConnection xsi:type="archimate:Connection" id="c2-f3" source="v2-broker" target="v2-hr" archimateRelationship="r-f3">
+          <bendpoint startX="-340" startY="15" endX="0" endY="-130"/>
+        </sourceConnection>
+        <sourceConnection xsi:type="archimate:Connection" id="c2-f4" source="v2-broker" target="v2-unf" archimateRelationship="r-f4">
+          <bendpoint startX="340" startY="15" endX="20" endY="-130"/>
+        </sourceConnection>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="v2-hr" targetConnections="c2-f3" archimateElement="e-hr">
+        <bounds x="240" y="440" width="180" height="70"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c2-f3b" source="v2-hr" target="v2-broker" archimateRelationship="r-f3b">
+          <bendpoint startX="40" startY="-100" endX="-300" endY="45"/>
+          <bendpoint startX="270" startY="-100" endX="-70" endY="45"/>
+        </sourceConnection>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="v2-unf" targetConnections="c2-f4" archimateElement="e-unf">
+        <bounds x="900" y="440" width="180" height="70"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c2-f4b" source="v2-unf" target="v2-broker" archimateRelationship="r-f4b">
+          <bendpoint startX="-40" startY="-100" endX="280" endY="45"/>
+          <bendpoint startX="-250" startY="-100" endX="70" endY="45"/>
+        </sourceConnection>
+      </child>
+      <child xsi:type="archimate:Note" id="v2-note">
+        <bounds x="40" y="560" width="1240" height="100"/>
+        <content>Вариант интеграции В: процесс и его состояние ведёт 1С:Прослойка, прямых обменов между порталом, УНФ, кадровой системой и банком нет.
+HTTP — синхронно, через интерфейсы «API»: портал и банк вызывают API прослойки, прослойка вызывает API банка. RabbitMQ — асинхронно: прослойка шлёт команды cmd.&lt;система&gt;.*, системы отвечают событиями evt.&lt;система&gt;.*, обменник x.travel (topic).
+Каждое сообщение и HTTP-команда несут message_id и trip_id — повтор не меняет данные. 3 попытки (1, 5, 30 мин), потом очередь ошибок dlq.*. Подписи на стрелках — какие данные идут.</content>
+      </child>
+    </element>
+
+    <!-- ============ View 3: technology ============ -->
+    <element xsi:type="archimate:ArchimateDiagramModel" name="3. Командировка: технологии" id="v3">
+      <child xsi:type="archimate:DiagramObject" id="v3-gr-dmz" archimateElement="e-gr-dmz">
+        <bounds x="20" y="20" width="250" height="280"/>
+        <child xsi:type="archimate:DiagramObject" id="v3-n0" archimateElement="e-n0">
+          <bounds x="10" y="30" width="230" height="230"/>
+          <child xsi:type="archimate:DiagramObject" id="v3-ss-node" archimateElement="e-ss-node">
+            <bounds x="10" y="30" width="210" height="50"/>
+          </child>
+          <child xsi:type="archimate:DiagramObject" id="v3-ss-nginx" archimateElement="e-ss-nginx">
+            <bounds x="10" y="90" width="210" height="55"/>
+            <sourceConnection xsi:type="archimate:Connection" id="c3-s2" source="v3-ss-nginx" target="v3-ss-apache" archimateRelationship="r-ts2"/>
+          </child>
+          <child xsi:type="archimate:DiagramObject" id="v3-art-portal" archimateElement="e-art-portal">
+            <bounds x="10" y="160" width="210" height="55"/>
+            <sourceConnection xsi:type="archimate:Connection" id="c3-r1" source="v3-art-portal" target="v3-portal" archimateRelationship="r-ar1"/>
+          </child>
+        </child>
+      </child>
+
+      <child xsi:type="archimate:DiagramObject" id="v3-gr-int" archimateElement="e-gr-int">
+        <bounds x="290" y="20" width="750" height="280"/>
+        <child xsi:type="archimate:DiagramObject" id="v3-n1" archimateElement="e-n1">
+          <bounds x="10" y="30" width="340" height="230"/>
+          <child xsi:type="archimate:DiagramObject" id="v3-ss-1c" targetConnections="c3-s1" archimateElement="e-ss-1c">
+            <bounds x="10" y="30" width="320" height="50"/>
+          </child>
+          <child xsi:type="archimate:DiagramObject" id="v3-ss-apache" targetConnections="c3-s2" archimateElement="e-ss-apache">
+            <bounds x="10" y="90" width="320" height="55"/>
+          </child>
+          <child xsi:type="archimate:DiagramObject" id="v3-art-layer" archimateElement="e-art-layer">
+            <bounds x="10" y="160" width="150" height="55"/>
+            <sourceConnection xsi:type="archimate:Connection" id="c3-r2" source="v3-art-layer" target="v3-layer" archimateRelationship="r-ar2"/>
+          </child>
+          <child xsi:type="archimate:DiagramObject" id="v3-art-unf" archimateElement="e-art-unf">
+            <bounds x="180" y="160" width="150" height="55"/>
+            <sourceConnection xsi:type="archimate:Connection" id="c3-r3" source="v3-art-unf" target="v3-unf" archimateRelationship="r-ar3"/>
+          </child>
+        </child>
+        <child xsi:type="archimate:DiagramObject" id="v3-n2" archimateElement="e-n2">
+          <bounds x="360" y="30" width="170" height="110"/>
+          <child xsi:type="archimate:DiagramObject" id="v3-ss-pg" archimateElement="e-ss-pg">
+            <bounds x="10" y="30" width="150" height="50"/>
+            <sourceConnection xsi:type="archimate:Connection" id="c3-s1" source="v3-ss-pg" target="v3-ss-1c" archimateRelationship="r-ts1"/>
+          </child>
+        </child>
+        <child xsi:type="archimate:DiagramObject" id="v3-n3" archimateElement="e-n3">
+          <bounds x="540" y="30" width="200" height="230"/>
+          <child xsi:type="archimate:DiagramObject" id="v3-ss-mq" archimateElement="e-ss-mq">
+            <bounds x="10" y="30" width="180" height="50"/>
+          </child>
+          <child xsi:type="archimate:DiagramObject" id="v3-art-mq" archimateElement="e-art-mq">
+            <bounds x="10" y="160" width="180" height="55"/>
+            <sourceConnection xsi:type="archimate:Connection" id="c3-r4" source="v3-art-mq" target="v3-broker" archimateRelationship="r-ar4"/>
+          </child>
+        </child>
+      </child>
+
+      <child xsi:type="archimate:DiagramObject" id="v3-gr-hr" archimateElement="e-gr-hr">
+        <bounds x="1060" y="20" width="230" height="280"/>
+        <child xsi:type="archimate:DiagramObject" id="v3-n4" archimateElement="e-n4">
+          <bounds x="10" y="30" width="210" height="230"/>
+          <child xsi:type="archimate:DiagramObject" id="v3-art-hr" archimateElement="e-art-hr">
+            <bounds x="10" y="160" width="190" height="55"/>
+            <sourceConnection xsi:type="archimate:Connection" id="c3-r5" source="v3-art-hr" target="v3-hr" archimateRelationship="r-ar5"/>
+          </child>
+        </child>
+      </child>
+
+      <child xsi:type="archimate:DiagramObject" id="v3-gr-inet" archimateElement="e-gr-inet">
+        <bounds x="1310" y="20" width="230" height="280"/>
+        <child xsi:type="archimate:DiagramObject" id="v3-n5" archimateElement="e-n5">
+          <bounds x="10" y="30" width="210" height="230"/>
+          <child xsi:type="archimate:DiagramObject" id="v3-art-bank" archimateElement="e-art-bank">
+            <bounds x="10" y="160" width="190" height="55"/>
+            <sourceConnection xsi:type="archimate:Connection" id="c3-r6" source="v3-art-bank" target="v3-bank" archimateRelationship="r-ar6"/>
+          </child>
+        </child>
+      </child>
+
+      <child xsi:type="archimate:DiagramObject" id="v3-portal" targetConnections="c3-r1" archimateElement="e-portal">
+        <bounds x="55" y="350" width="180" height="60"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="v3-layer" targetConnections="c3-r2" archimateElement="e-layer">
+        <bounds x="305" y="350" width="160" height="60"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="v3-unf" targetConnections="c3-r3" archimateElement="e-unf">
+        <bounds x="475" y="350" width="160" height="60"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="v3-broker" targetConnections="c3-r4" archimateElement="e-broker">
+        <bounds x="840" y="350" width="180" height="60"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="v3-hr" targetConnections="c3-r5" archimateElement="e-hr">
+        <bounds x="1085" y="350" width="180" height="60"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="v3-bank" targetConnections="c3-r6" archimateElement="e-bank">
+        <bounds x="1335" y="350" width="180" height="60"/>
+      </child>
+      <child xsi:type="archimate:Note" id="v3-note">
+        <bounds x="20" y="450" width="1520" height="60"/>
+        <content>Группы — сегменты сети. Узел содержит своё системное ПО и развёрнутые артефакты; артефакт реализует систему под узлом. Банк обращается к прослойке только через nginx в DMZ по /api/v1/bank/*. Обмен по HTTPS и AMQP с TLS. Портал, кадровая система и банк-имитатор пока не построены — их платформа здесь проектное решение.</content>
+      </child>
+    </element>
+
+    <!-- ============ View 4: motivation ============ -->
+    <element xsi:type="archimate:ArchimateDiagramModel" name="4. Командировка: мотивация — цели и требования" id="v4">
+      <child xsi:type="archimate:DiagramObject" id="v4-sh1" archimateElement="e-sh1">
+        <bounds x="20" y="20" width="220" height="55"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c4-a1" source="v4-sh1" target="v4-dr1" archimateRelationship="r-m-a1"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="v4-sh2" archimateElement="e-sh2">
+        <bounds x="260" y="20" width="220" height="55"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c4-a2" source="v4-sh2" target="v4-dr1" archimateRelationship="r-m-a2"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="v4-sh3" archimateElement="e-sh3">
+        <bounds x="500" y="20" width="220" height="55"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c4-a3" source="v4-sh3" target="v4-dr2" archimateRelationship="r-m-a3"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="v4-sh4" archimateElement="e-sh4">
+        <bounds x="740" y="20" width="220" height="55"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c4-a4" source="v4-sh4" target="v4-dr2" archimateRelationship="r-m-a4"/>
+      </child>
+
+      <child xsi:type="archimate:DiagramObject" id="v4-dr1" targetConnections="c4-a1 c4-a2 c4-a5 c4-a6" archimateElement="e-dr1">
+        <bounds x="140" y="130" width="220" height="55"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="v4-dr2" targetConnections="c4-a3 c4-a4 c4-a7 c4-a8" archimateElement="e-dr2">
+        <bounds x="620" y="130" width="220" height="55"/>
+      </child>
+
+      <child xsi:type="archimate:DiagramObject" id="v4-as1" archimateElement="e-as1">
+        <bounds x="20" y="240" width="220" height="70"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c4-a5" source="v4-as1" target="v4-dr1" archimateRelationship="r-m-a5"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c4-i1" source="v4-as1" target="v4-g1" archimateRelationship="r-m-i1"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="v4-as2" archimateElement="e-as2">
+        <bounds x="260" y="240" width="220" height="70"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c4-a6" source="v4-as2" target="v4-dr1" archimateRelationship="r-m-a6"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c4-i2" source="v4-as2" target="v4-g1" archimateRelationship="r-m-i2"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="v4-as3" archimateElement="e-as3">
+        <bounds x="500" y="240" width="220" height="70"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c4-a7" source="v4-as3" target="v4-dr2" archimateRelationship="r-m-a7"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c4-i3" source="v4-as3" target="v4-g2" archimateRelationship="r-m-i3"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="v4-as4" archimateElement="e-as4">
+        <bounds x="740" y="240" width="220" height="70"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c4-a8" source="v4-as4" target="v4-dr2" archimateRelationship="r-m-a8"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c4-i4" source="v4-as4" target="v4-g2" archimateRelationship="r-m-i4"/>
+      </child>
+
+      <child xsi:type="archimate:DiagramObject" id="v4-g1" targetConnections="c4-i1 c4-i2 c4-o1 c4-o2" archimateElement="e-g1">
+        <bounds x="140" y="360" width="220" height="55"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="v4-g2" targetConnections="c4-i3 c4-i4 c4-o3 c4-o4" archimateElement="e-g2">
+        <bounds x="620" y="360" width="220" height="55"/>
+      </child>
+
+      <child xsi:type="archimate:DiagramObject" id="v4-oc1" targetConnections="c4-q1" archimateElement="e-oc1">
+        <bounds x="20" y="470" width="220" height="70"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c4-o1" source="v4-oc1" target="v4-g1" archimateRelationship="r-m-o1"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="v4-oc2" targetConnections="c4-q2 c4-q3" archimateElement="e-oc2">
+        <bounds x="260" y="470" width="220" height="70"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c4-o2" source="v4-oc2" target="v4-g1" archimateRelationship="r-m-o2"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="v4-oc3" targetConnections="c4-q4 c4-q6" archimateElement="e-oc3">
+        <bounds x="500" y="470" width="220" height="70"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c4-o3" source="v4-oc3" target="v4-g2" archimateRelationship="r-m-o3"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="v4-oc4" targetConnections="c4-q5" archimateElement="e-oc4">
+        <bounds x="740" y="470" width="220" height="70"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c4-o4" source="v4-oc4" target="v4-g2" archimateRelationship="r-m-o4"/>
+      </child>
+
+      <child xsi:type="archimate:DiagramObject" id="v4-r1" targetConnections="c4-c1" archimateElement="e-r1">
+        <bounds x="20" y="600" width="220" height="95"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c4-q1" source="v4-r1" target="v4-oc1" archimateRelationship="r-m-q1"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c4-q2" source="v4-r1" target="v4-oc2" archimateRelationship="r-m-q2"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="v4-r5" targetConnections="c4-c2" archimateElement="e-r5">
+        <bounds x="260" y="600" width="220" height="95"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c4-q3" source="v4-r5" target="v4-oc2" archimateRelationship="r-m-q3"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="v4-r2" targetConnections="c4-c3" archimateElement="e-r2">
+        <bounds x="500" y="600" width="220" height="95"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c4-q4" source="v4-r2" target="v4-oc3" archimateRelationship="r-m-q4"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="v4-r3" targetConnections="c4-c4" archimateElement="e-r3">
+        <bounds x="740" y="600" width="220" height="95"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c4-q5" source="v4-r3" target="v4-oc4" archimateRelationship="r-m-q5"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="v4-pr1" targetConnections="c4-q7" archimateElement="e-pr1">
+        <bounds x="980" y="600" width="220" height="95"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c4-q6" source="v4-pr1" target="v4-oc3" archimateRelationship="r-m-q6"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="v4-r6" targetConnections="c4-c5" archimateElement="e-r6">
+        <bounds x="1220" y="600" width="220" height="95"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c4-q7" source="v4-r6" target="v4-pr1" archimateRelationship="r-m-q7"/>
+      </child>
+
+      <child xsi:type="archimate:DiagramObject" id="v4-portal" archimateElement="e-portal">
+        <bounds x="20" y="760" width="220" height="60"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c4-c1" source="v4-portal" target="v4-r1" archimateRelationship="r-m-c1"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="v4-unf" archimateElement="e-unf">
+        <bounds x="260" y="760" width="220" height="60"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c4-c2" source="v4-unf" target="v4-r5" archimateRelationship="r-m-c2"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="v4-bank" archimateElement="e-bank">
+        <bounds x="500" y="760" width="220" height="60"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c4-c3" source="v4-bank" target="v4-r2" archimateRelationship="r-m-c3"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c4-c8" source="v4-bank" target="v4-cs2" archimateRelationship="r-m-c8"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="v4-hr" archimateElement="e-hr">
+        <bounds x="740" y="760" width="220" height="60"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c4-c4" source="v4-hr" target="v4-r3" archimateRelationship="r-m-c4"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c4-c7" source="v4-hr" target="v4-cs1" archimateRelationship="r-m-c7"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="v4-layer" archimateElement="e-layer">
+        <bounds x="1220" y="760" width="220" height="60"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c4-c5" source="v4-layer" target="v4-r6" archimateRelationship="r-m-c5"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="v4-cs2" targetConnections="c4-c8" archimateElement="e-cs2">
+        <bounds x="500" y="880" width="220" height="70"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="v4-cs1" targetConnections="c4-c7" archimateElement="e-cs1">
+        <bounds x="740" y="880" width="220" height="70"/>
+      </child>
+      <child xsi:type="archimate:Note" id="v4-note">
+        <bounds x="980" y="20" width="460" height="130"/>
+        <content>Читается сверху вниз: заинтересованные стороны → движущие силы → оценка текущего положения → цели → измеримые результаты (бизнес-требования БТ-1…БТ-4 из 01-requirements.md) → принцип и требования → системы, которые их реализуют, и ограничения.</content>
+      </child>
+    </element>
+
+    <!-- ============ View 5: orchestration in the layer ============ -->
+    <element xsi:type="archimate:ArchimateDiagramModel" name="5. Командировка: оркестрация в прослойке" id="v5">
+      <child xsi:type="archimate:DiagramObject" id="v5-ae" archimateElement="e-ae">
+        <bounds x="40" y="40" width="180" height="60"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c5-t" source="v5-ae" target="v5-orch" archimateRelationship="r-o1"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="v5-orch" targetConnections="c5-t c5-a1" archimateElement="e-orch">
+        <bounds x="280" y="30" width="240" height="80"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c5-t2" source="v5-orch" target="v5-comp" archimateRelationship="r-o2"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c5-ac" source="v5-orch" target="v5-state" archimateRelationship="r-o5"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="v5-comp" targetConnections="c5-t2 c5-a2" archimateElement="e-comp">
+        <bounds x="680" y="30" width="240" height="80"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="v5-state" targetConnections="c5-ac" archimateElement="e-d-state">
+        <bounds x="40" y="200" width="200" height="85"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="v5-layer" archimateElement="e-layer">
+        <bounds x="280" y="200" width="240" height="70"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c5-a1" source="v5-layer" target="v5-orch" archimateRelationship="r-o3"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c5-a2" source="v5-layer" target="v5-comp" archimateRelationship="r-o4"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c5-ac2" source="v5-layer" target="v5-req" archimateRelationship="r-o6"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c5-ac3" source="v5-layer" target="v5-rep" archimateRelationship="r-o7"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="v5-req" targetConnections="c5-ac2" archimateElement="e-d-req">
+        <bounds x="160" y="340" width="200" height="55"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c5-z1" source="v5-req" target="v5-o1" archimateRelationship="r-o8"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="v5-rep" targetConnections="c5-ac3" archimateElement="e-d-rep">
+        <bounds x="420" y="340" width="200" height="55"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c5-z2" source="v5-rep" target="v5-o2" archimateRelationship="r-o9"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="v5-o1" targetConnections="c5-z1" archimateElement="e-o1">
+        <bounds x="160" y="460" width="200" height="65"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="v5-o2" targetConnections="c5-z2" archimateElement="e-o2">
+        <bounds x="420" y="460" width="200" height="65"/>
+      </child>
+      <child xsi:type="archimate:Note" id="v5-note">
+        <bounds x="680" y="200" width="420" height="315"/>
+        <content>Управляемый длительный процесс (вариант В). На каждое событие прослойка сдвигает процесс на шаг, записывает состояние, шлёт команды cmd.* и ждёт ответов evt.*.
+
+Жизненные циклы:
+• заявка: Черновик → На согласовании → Согласована / Отклонена; Отменена;
+• командировка: Запланирована → Началась → Завершена; Отменена;
+• авансовый отчёт: Черновик → Заполнен → Подтверждён сотрудником → Утверждён финансовым отделом → Закрыт; Возвращён на доработку;
+• выплата: Подготовлена → Отправлена на исполнение → Оплачена; Отклонена, Отменена.
+
+Компенсации — при отмене сотрудником или отказе кадровой системы.</content>
+      </child>
+    </element>
+  </folder>
+  <purpose>Тема 3 курса «Архитектура и DevOps в 1С»: корпоративный портал, управление командировками и расходами. Вариант интеграции В — процесс и его состояние ведёт 1С:Прослойка. Требования — 01-requirements.md в этой же папке. Виды построены по паттернам ArchiMate Cookbook: слоистый вид, кооперация приложений с интерфейсами «API» и брокером, технологии по сегментам сети, мотивация.</purpose>
+</archimate:model>

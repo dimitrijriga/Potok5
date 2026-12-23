@@ -6,12 +6,15 @@ die() {
     exit 1
 }
 
+# Task prefixes recognised in storage comments. Add new prefixes here.
+task_id='(TASK|GT|PT)-[0-9]+'
+
 rebuild_task=
 if (( $# > 0 )); then
-    if [[ $# == 2 && $1 == --rebuild && $2 =~ ^TASK-[0-9]+$ ]]; then
+    if [[ $# == 2 && $1 == --rebuild && $2 =~ ^${task_id}$ ]]; then
         rebuild_task=$2
     else
-        die 'Usage: bash build_branch.sh [--rebuild TASK-<number>]'
+        die 'Usage: bash build_branch.sh [--rebuild <TASK|GT|PT>-<number>]'
     fi
 fi
 
@@ -66,7 +69,7 @@ source_commits=$(git log --topo-order --reverse --no-merges --format='%H %s' "$c
 
 declare -A task_commits=()
 tasks=()
-task_pattern='(^|[^[:alnum:]_-])(TASK-[0-9]+)($|[^[:alnum:]_-])'
+task_pattern="(^|[^[:alnum:]_-])(${task_id})(\$|[^[:alnum:]_-])"
 while read -r commit subject; do
     [[ $subject =~ $task_pattern ]] || continue
     task=${BASH_REMATCH[2]}

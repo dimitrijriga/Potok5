@@ -514,6 +514,7 @@
 			<Catalog>RMQИсходящиеСообщения</Catalog>
 			<Catalog>RMQВходящиеСообщения</Catalog>
 			<Catalog>ПодписчикиНаОчереди</Catalog>
+			<Catalog>Командировки</Catalog>
 			<Document>Заказ</Document>
 			<Document>ОперацияПоУчетуТоваров</Document>
 			<Document>ПоступлениеДенег</Document>
@@ -521,6 +522,7 @@
 			<Document>РасходТовара</Document>
 			<Document>Оплата</Document>
 			<Document>АнкетаКандидатаДляИБ</Document>
+			<Document>ПроверкаСуперКандидата</Document>
 			<DocumentJournal>ДокументыПродаж</DocumentJournal>
 			<DocumentJournal>ФинансовыеДокументы</DocumentJournal>
 			<Enum>ВидыТоваров</Enum>
@@ -531,6 +533,7 @@
 			<Enum>СостоянияЗаказов</Enum>
 			<Enum>НазначениеХарактеристик</Enum>
 			<Enum>ИспользоватьПровайдерГеопозиционирования</Enum>
+			<Enum>СтатусыЗаявокНаКомандировку</Enum>
 			<Report>ВзаимосвязьПродажТоваров</Report>
 			<Report>ДашбордПродажи</Report>
 			<Report>ДинамикаПродаж</Report>

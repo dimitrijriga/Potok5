@@ -1,151 +1,247 @@
-#!/bin/bash
-# Активация строгого режима:
-# -e: прерывание при ошибках
-# -u: ошибка при использовании неопределённых переменных
-# -o pipefail: возвращает статус последней команды с ошибкой в пайплайне
+#!/usr/bin/env bash
 set -euo pipefail
 
-# Обработчик ошибок для вывода информации о месте возникновения ошибки
-trap 'echo "Error in $0 on line $LINENO. Exit code: $?" >&2' ERR
-
-resolve_conflicts() {
-    # Принять ВСЕ изменения из cherry-pick (текущего коммита)
-    git checkout --theirs . > /dev/null 2>&1
-    
-    # Удалить файлы с конфликтными маркерами (.orig)
-    find . -name "*.orig" -exec rm -f {} \;
-    
-    # Принудительное удаление системных файлов (игнорируя ошибки если их нет)
-    git rm --force --ignore-unmatch src/cf/VERSION src/cf/dumplist.txt 2>/dev/null
+die() {
+    printf '%s\n' "$*" >&2
+    exit 1
 }
 
-ensure_branches_exist() {
-    # Переключение на master и его обновление
-    git checkout -f master
-    git pull --quiet origin master
-
-    # Обработка списка веток
-    for branch in "$@"; do
-        # Проверка существования ветки локально
-        if ! git rev-parse --verify "$branch" >/dev/null 2>&1; then
-            # Попытка создать ветку из origin
-            if ! git checkout -b "$branch" "origin/$branch" 2>/dev/null; then
-                # Если ветки нет в origin - создать новую от master
-                echo "Создание ветки $branch от master"
-                git checkout -b "$branch"
-                git push -u origin "$branch"
-            fi
-        fi
-        # Принудительное переключение и синхронизация ветки
-        git checkout -f "$branch"
-        git pull --quiet origin "$branch" || true
-    done
-}
-
-check_untracked_changes() {
-    # Проверка наличия незакоммиченных изменений
-    if ! git diff-index --quiet HEAD --; then
-        echo "Обнаружены незакоммиченные изменения. Прерывание."
-        exit 1
-    fi
-}
-
-# Основной процесс выполнения скрипта ==========================================
-
-# Проверка рабочей директории
-check_untracked_changes
-
-# Создание обязательных веток если их нет
-ensure_branches_exist storage_1c branch_sync_hran
-
-# Синхронизация основных веток
-for branch in master storage_1c branch_sync_hran; do
-    git checkout -f "$branch"
-    git pull --quiet origin "$branch"
-done
-
-# Получение списка коммитов с фильтром по TASK
-git checkout -f branch_sync_hran
-logof=$(git log --reverse --grep='TASK' --pretty=format:"%h;%s" storage_1c...branch_sync_hran)
-IFS=$'\n' read -d '' -ra commits_list <<< "$logof" || true
-
-# Выход если нет подходящих коммитов
-[ ${#commits_list[@]} -eq 0 ] && echo "Нет коммитов с TASK" && exit 0
-
-# Ассоциативный массив для группировки коммитов по TASK-ID
-declare -A tasks_map
-
-# Заполнение tasks_map: ключ=TASK-ID, значение=список коммитов
-for item in "${commits_list[@]}"; do
-    [[ -z "$item" ]] && continue  # Пропуск пустых строк
-    
-    commit="${item%%;*}"       # Извлечение хеша коммита (до ;)
-    message="${item#*;}"      # Извлечение сообщения коммита (после ;)
-    
-    # Извлечение TASK-ID из сообщения
-    task_id=$(echo "$message" | sed -E 's/.*(TASK[^ ]*).*/\1/; t; d' | tr -cd '[:alnum:]._-' | tr ' ' '_')
-    [ -z "$task_id" ] && continue  # Пропуск если не найден TASK-ID
-
-    # Добавление коммита в массив задач
-    tasks_map["$task_id"]+="$commit "
-done
-
-# Обработка каждой задачи
-for task_id in "${!tasks_map[@]}"; do
-    # Формирование имени ветки (макс. 40 символов)
-    branch_name="feature/${task_id:0:40}"
-    
-    # Получение списка коммитов для задачи
-    commits=(${tasks_map["$task_id"]})
-
-    echo "Обработка задачи $task_id (${#commits[@]} коммитов)"
-
-    # Подготовка рабочей ветки
-    git checkout -f master  # Возврат на master
-    
-    # Проверка существования ветки
-    if git show-ref --verify "refs/heads/$branch_name" >/dev/null 2>&1; then
-        # Переключение на существующую ветку
-        git checkout "$branch_name"
-        # Синхронизация с удалённым репозиторием
-        git pull --quiet origin "$branch_name" || true
+rebuild_task=
+if (( $# > 0 )); then
+    if [[ $# == 2 && $1 == --rebuild && $2 =~ ^TASK-[0-9]+$ ]]; then
+        rebuild_task=$2
     else
-        # Создание новой ветки
-        git checkout -b "$branch_name"
+        die 'Usage: bash build_branch.sh [--rebuild TASK-<number>]'
     fi
+fi
 
-    # Применение всех коммитов задачи
-    for commit in "${commits[@]}"; do
-        # Проверка отсутствия коммита в истории ветки
-        
-            echo "Добавление коммита $commit в ветку $branch_name"
-            
-            # Попытка cherry-pick
-            if ! git cherry-pick --strategy=recursive -X theirs --allow-empty --keep-redundant-commits "$commit"; then
-                # Автоматическое разрешение конфликтов
-                echo "Автоматическое разрешение конфликтов для $commit"
-                resolve_conflicts
-                git add --all
-                # Создание коммита с заданным сообщением
-                git commit --allow-empty -m "TASK: $task_id ($commit)"
-            fi
-            
-            # Фиксация изменений (включая удаление файлов)
-            git rm --force --ignore-unmatch src/cf/VERSION src/cf/dumplist.txt 2>/dev/null || true
-            git add --all
-            # Обновление коммита без изменения сообщения
-            git commit --allow-empty --amend --no-edit 2>/dev/null || true
+script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
+configuration_merge="$script_dir/merge-configuration-child-objects.awk"
+[[ -r $configuration_merge ]] ||
+    die "Place merge-configuration-child-objects.awk next to $0."
+root=$(git rev-parse --show-toplevel)
+cd -- "$root"
 
+remote=origin
+configuration=src/cf/Configuration.xml
+generated_files=(src/cf/VERSION src/cf/dumplist.txt)
+git fetch --prune --no-tags "$remote" "+refs/heads/*:refs/remotes/$remote/*"
+
+ref_tip() {
+    local oid
+    if oid=$(git rev-parse --verify --quiet "$1"); then
+        printf '%s\n' "$oid"
+    else
+        [[ $? == 1 ]] || return 1
+    fi
+}
+
+branch_tip() {
+    local branch=$1 local_tip remote_tip
+    local_tip=$(ref_tip "refs/heads/$branch")
+    remote_tip=$(ref_tip "refs/remotes/$remote/$branch")
+    if [[ -z $local_tip || $local_tip == "$remote_tip" ]]; then
+        printf '%s\n' "$remote_tip"
+    elif [[ -z $remote_tip ]] || git merge-base --is-ancestor "$remote_tip" "$local_tip"; then
+        printf '%s\n' "$local_tip"
+    elif git merge-base --is-ancestor "$local_tip" "$remote_tip"; then
+        printf '%s\n' "$remote_tip"
+    else
+        die "Local and remote $branch have diverged. Reconcile them before building."
+    fi
+}
+
+main=$(branch_tip main)
+storage=$(branch_tip storage_1c)
+[[ -n $main && -n $storage ]] || die 'Branches main and storage_1c are required.'
+
+checkpoint=
+if [[ -z $rebuild_task ]]; then
+    checkpoint_local=$(ref_tip refs/heads/branch_sync_hran)
+    checkpoint_remote=$(ref_tip "refs/remotes/$remote/branch_sync_hran")
+    checkpoint=$(branch_tip branch_sync_hran)
+fi
+checkpoint=${checkpoint:-$main}
+source_commits=$(git log --topo-order --reverse --no-merges --format='%H %s' "$checkpoint..$storage")
+
+declare -A task_commits=()
+tasks=()
+task_pattern='(^|[^[:alnum:]_-])(TASK-[0-9]+)($|[^[:alnum:]_-])'
+while read -r commit subject; do
+    [[ $subject =~ $task_pattern ]] || continue
+    task=${BASH_REMATCH[2]}
+    [[ -z $rebuild_task || $task == "$rebuild_task" ]] || continue
+    if [[ -z ${task_commits[$task]:-} ]]; then
+        tasks+=("$task")
+    fi
+    task_commits[$task]+="$commit "
+done <<< "$source_commits"
+
+if (( ${#tasks[@]} == 0 )); then
+    [[ -z $rebuild_task ]] ||     die "No commits for $rebuild_task in main..storage_1c."
+    printf 'No new task commits in storage_1c.\n'
+    exit 0
+fi
+
+scratch=$(mktemp -d)
+worktree="$scratch/worktree"
+cleanup() {
+    local status=$?
+    if [[ -d $worktree ]]; then
+        git worktree remove --force "$worktree" || status=1
+    fi
+    rm -f -- "$scratch"/{base,current,incoming,children,merged}{,.masked}
+    rmdir -- "$scratch" || status=1
+    exit "$status"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+git worktree add --quiet --detach "$worktree" "$main"
+
+wt_git() {
+    git -C "$worktree" "$@"
+}
+
+replace_children() {
+    local file=$1 children=$2 line newline inside=false
+    local opening='^[[:space:]]*<ChildObjects>[[:space:]]*$'
+    local closing='^[[:space:]]*</ChildObjects>[[:space:]]*$'
+    while :; do
+        newline=$'\n'
+        if ! IFS= read -r line; then
+            [[ -n $line ]] || break
+            newline=
+        fi
+        if [[ $line =~ $opening ]]; then
+            printf '%s%s' "$line" "$newline" || return 1
+            cat -- "$children" || return 1
+            inside=true
+        elif [[ $line =~ $closing ]]; then
+            inside=false
+            printf '%s%s' "$line" "$newline" || return 1
+        elif [[ $inside == false ]]; then
+            printf '%s%s' "$line" "$newline" || return 1
+        fi
+    done < "$file"
+}
+
+merge_configuration() {
+    local stage file
+    local files=(base current incoming)
+    for stage in 1 2 3; do
+        file="$scratch/${files[stage-1]}"
+        wt_git show ":$stage:$configuration" > "$file" || return 1
+        replace_children "$file" /dev/null > "$file.masked" || return 1
     done
+    awk -f "$configuration_merge" \
+        "$scratch/base" "$scratch/current" "$scratch/incoming" > "$scratch/children" || return 1
+    git merge-file -p "$scratch/current.masked" "$scratch/base.masked" "$scratch/incoming.masked" \
+        > "$scratch/merged" || return 1
+    replace_children "$scratch/merged" "$scratch/children" > "$worktree/$configuration" || return 1
+    wt_git add -- "$configuration"
+}
 
-    # Отправка изменений с безопасным force push
-    git push --force-with-lease origin "$branch_name"
+missing_file_prerequisite() {
+    local commit=$1 path=$2 parent_blob source_blob prerequisite paths history
+    [[ -n $path && $path != *$'\n'* ]] || return 1
+    parent_blob=$(wt_git rev-parse --verify --quiet ":1:$path") || return 1
+    if wt_git cat-file -e ":2:$path" 2>/dev/null; then
+        return 1
+    fi
+    wt_git cat-file -e ":3:$path" 2>/dev/null || return 1
+    history=$(wt_git log -1 --format=%H HEAD -- "$path") || return 1
+    [[ -z $history ]] || return 1
+
+    prerequisite=$(wt_git log -1 --diff-filter=A --format=%H "$commit^" -- "$path") || return 1
+    [[ -n $prerequisite ]] || return 1
+    source_blob=$(wt_git rev-parse --verify --quiet "$prerequisite:$path") || return 1
+    [[ $source_blob == "$parent_blob" ]] || return 1
+    # Only import a prerequisite that supplies this exact file without unrelated edits.
+    paths=$(wt_git -c core.quotePath=false diff-tree --no-commit-id --name-only -r "$prerequisite" \
+        -- . ":(exclude)${generated_files[0]}" ":(exclude)${generated_files[1]}") || return 1
+    [[ $paths == "$path" ]] || return 1
+    printf '%s\n' "$prerequisite"
+}
+
+apply_task_commit() {
+    local commit=$1 conflicts prerequisite
+    printf 'Applying %s to %s\n' "$commit" "$task"
+    if ! wt_git cherry-pick --no-commit "$commit"; then
+        conflicts=$(wt_git diff --name-only --diff-filter=U)
+        [[ -n $conflicts ]] || die "Cherry-pick failed for $commit."
+    fi
+    wt_git rm --force --ignore-unmatch -- "${generated_files[@]}"
+    conflicts=$(wt_git -c core.quotePath=false diff --name-only --diff-filter=U)
+    if [[ $conflicts == "$configuration" ]]; then
+        merge_configuration || die "Could not safely merge $configuration for $commit."
+    elif [[ -n $conflicts ]]; then
+        prerequisite=$(missing_file_prerequisite "$commit" "$conflicts") ||
+            die "Unresolved conflicts for $commit: $conflicts"
+        printf 'Applying prerequisite %s for %s\n' "$prerequisite" "$commit"
+        wt_git cherry-pick --quit
+        wt_git reset --hard HEAD
+        apply_task_commit "$prerequisite"
+        apply_task_commit "$commit"
+        return
+    fi
+    wt_git cherry-pick --quit
+    if ! wt_git diff --cached --quiet; then
+        wt_git commit -C "$commit"
+    fi
+}
+
+updates=()
+push_refs=()
+leases=()
+stage_branch() {
+    local branch=$1 tip=$2 current=$3 remote_tip=$4 ref="refs/heads/$1" checked_out
+    if [[ $current != "$tip" ]]; then
+        checked_out=$(git for-each-ref --format='%(worktreepath)' "$ref")
+        [[ -z $checked_out ]] || die "Switch away from $branch in $checked_out before building it."
+        if [[ -n $current ]]; then
+            updates+=("update $ref $tip $current")
+        else
+            updates+=("create $ref $tip")
+        fi
+    fi
+    if [[ $remote_tip != "$tip" ]]; then
+        push_refs+=("$tip:$ref")
+        if [[ -n $rebuild_task ]]; then
+            leases+=("--force-with-lease=$ref:$remote_tip")
+        fi
+    fi
+}
+
+for task in "${tasks[@]}"; do
+    branch="feature/$task"
+    local_tip=$(ref_tip "refs/heads/$branch")
+    remote_tip=$(ref_tip "refs/remotes/$remote/$branch")
+    base=$main
+    if [[ -z $rebuild_task ]]; then
+        existing=$(branch_tip "$branch")
+        base=${existing:-$main}
+    fi
+    wt_git switch --quiet --detach "$base"
+    read -r -a commits <<< "${task_commits[$task]}"
+    for commit in "${commits[@]}"; do
+        apply_task_commit "$commit"
+    done
+    tip=$(wt_git rev-parse HEAD)
+    stage_branch "$branch" "$tip" "$local_tip" "$remote_tip"
 done
 
-# Финализация - слияние веток
-git checkout branch_sync_hran
-git merge --no-ff -X theirs storage_1c -m "Автоматический merge storage_1c"
-git push origin branch_sync_hran
-git checkout storage_1c
+if [[ -z $rebuild_task ]]; then
+    wt_git switch --quiet --detach "$checkpoint"
+    wt_git merge --no-ff --no-edit "$storage" -m 'Автоматический merge storage_1c'
+    tip=$(wt_git rev-parse HEAD)
+    stage_branch branch_sync_hran "$tip" "$checkpoint_local" "$checkpoint_remote"
+fi
 
-echo "Успешно обработано задач: ${#tasks_map[@]}"
+if (( ${#push_refs[@]} > 0 )); then
+    git push --atomic --no-follow-tags "${leases[@]}" "$remote" "${push_refs[@]}"
+fi
+if (( ${#updates[@]} > 0 )); then
+    printf '%s\n' "${updates[@]}" | git update-ref -m 'Build task branches from storage_1c' --stdin
+fi
+printf 'Processed tasks: %s\n' "${#tasks[@]}"

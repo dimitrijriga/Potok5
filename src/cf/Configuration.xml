@@ -514,6 +514,7 @@
 			<Catalog>RMQИсходящиеСообщения</Catalog>
 			<Catalog>RMQВходящиеСообщения</Catalog>
 			<Catalog>ПодписчикиНаОчереди</Catalog>
+			<Catalog>Командировки</Catalog>
 			<Document>Заказ</Document>
 			<Document>ОперацияПоУчетуТоваров</Document>
 			<Document>ПоступлениеДенег</Document>

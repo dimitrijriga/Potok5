@@ -372,6 +372,7 @@
 			<CommonTemplate>КомпонентаПечатиШтрихкодовWindows64</CommonTemplate>
 			<CommonTemplate>КомпонентаПечатиШтрихкодовLinux32</CommonTemplate>
 			<CommonTemplate>КомпонентаПечатиШтрихкодовLinux64</CommonTemplate>
+			<CommonTemplate>RabbitMQ</CommonTemplate>
 			<FilterCriterion>ДокументыКонтрагента</FilterCriterion>
 			<CommonModule>ОбменМобильныеОбщее</CommonModule>
 			<CommonModule>БотКлиент</CommonModule>
@@ -515,6 +516,7 @@
 			<Catalog>RMQВходящиеСообщения</Catalog>
 			<Catalog>ПодписчикиНаОчереди</Catalog>
 			<Catalog>Командировки</Catalog>
+			<Catalog>RMQПравилаМаршрутизации</Catalog>
 			<Document>Заказ</Document>
 			<Document>ОперацияПоУчетуТоваров</Document>
 			<Document>ПоступлениеДенег</Document>

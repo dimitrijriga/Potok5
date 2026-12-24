@@ -21,6 +21,7 @@
 				<xr:Item xsi:type="xr:MDObjectRef">Catalog.RMQВходящиеСообщения</xr:Item>
 				<xr:Item xsi:type="xr:MDObjectRef">DataProcessor.КонсольЗаданий2019</xr:Item>
 				<xr:Item xsi:type="xr:MDObjectRef">Catalog.ПодписчикиНаОчереди</xr:Item>
+				<xr:Item xsi:type="xr:MDObjectRef">Catalog.RMQПравилаМаршрутизации</xr:Item>
 				<xr:Item xsi:type="xr:MDObjectRef">CommonModule.RMQИнициализация</xr:Item>
 				<xr:Item xsi:type="xr:MDObjectRef">CommonModule.RMQОтправка</xr:Item>
 				<xr:Item xsi:type="xr:MDObjectRef">CommonModule.RMQПриЗаписи</xr:Item>
@@ -30,6 +31,7 @@
 				<xr:Item xsi:type="xr:MDObjectRef">EventSubscription.ПриЗаписиСправочника</xr:Item>
 				<xr:Item xsi:type="xr:MDObjectRef">ScheduledJob.RMQОтправкаСообщений</xr:Item>
 				<xr:Item xsi:type="xr:MDObjectRef">ScheduledJob.RMQПолучениеСообщений</xr:Item>
+				<xr:Item xsi:type="xr:MDObjectRef">CommonTemplate.RabbitMQ</xr:Item>
 			</Content>
 		</Properties>
 		<ChildObjects/>

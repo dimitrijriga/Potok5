@@ -17,6 +17,7 @@
 | | Sequence | [sequence-travel.puml](sequence-travel.puml) → `sequence-travel.png` |
 | Archimate | Свой процесс в ArchiMate | [travel-process.archimate](travel-process.archimate) — открывается в Archi, пять видов |
 | Выгрузка артефактов, ADR | Архитектурное решение: процесс и его состояние ведёт прослойка (вариант В) | [ADR-001-process-state-in-layer.md](ADR-001-process-state-in-layer.md) |
+| Изменение механизма работы RMQ | Свойства сообщений, ключ из справочника, команды по командировке | [rmq-exchange.md](rmq-exchange.md), схема — [rmq-exchange.puml](rmq-exchange.puml) → `rmq-exchange.png` |
 
 ## Схема BPMN
 

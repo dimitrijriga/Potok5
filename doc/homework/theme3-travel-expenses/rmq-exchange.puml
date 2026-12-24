@@ -1,0 +1,80 @@
+@startuml rmq-exchange
+' Potok5 and RabbitMQ: message properties, routing key from the catalog, two commands for an approved trip.
+' Follows the code in src/cf/CommonModules/RMQ*. Exchanges O-5 and O-6 of 01-requirements.md, appendix "Обмены".
+
+skinparam sequenceArrowThickness 2
+skinparam participantPadding 10
+skinparam BoxPadding 10
+skinparam note {
+  BackgroundColor #FEF9E7
+  BorderColor #B7950B
+}
+
+title Согласованная командировка: команды и ответы через RabbitMQ
+
+actor "Пользователь" as User
+box "1С:Прослойка (Potok5)" #FBFCFC
+participant "Справочник\nКомандировки" as Trip #FDEBD0
+database "Справочник\nRMQПравилаМаршрутизации" as RuleList #FDEBD0
+database "Справочник\nRMQИсходящиеСообщения" as Outbox #FDEBD0
+database "Справочник\nRMQВходящиеСообщения" as Inbox #FDEBD0
+participant "Регламентные задания\nRMQОтправкаСообщений,\nRMQПолучениеСообщений" as Jobs #FDEBD0
+end box
+queue "RabbitMQ\nx.travel" as MQ #F9E79F
+participant "Кадровая\nсистема" as HR #D5F5E3
+participant "1С:УНФ" as UNF #E8DAEF
+
+== 1. Запись командировки ==
+
+User -> Trip : статус «Согласована», аванс 500
+activate Trip
+Trip -> Trip : TripId пустой → новый GUID
+Trip -> RuleList : подписка ПриЗаписи:\nактивные правила для Справочник.Командировки
+RuleList --> Trip : условие, обменник, шаблон ключа, тип пакета
+loop каждое правило, условие которого выполнено
+  Trip -> Trip : ключ по шаблону,\nтело JSON по типу пакета
+  opt ключ или тело изменились с прошлой записи
+    Trip -> Outbox : обменник, ключ, тело, свойства;\nдата отправки пустая
+  end
+end
+deactivate Trip
+note over Trip, Outbox
+  Командировка и сообщения пишутся в одной транзакции:
+  сохраняется либо всё, либо ничего.
+end note
+
+== 2. Отправка: задание RMQОтправкаСообщений ==
+
+Jobs -> Outbox : сообщения с пустой датой отправки
+Outbox --> Jobs : cmd.hr.trip.register,\ncmd.unf.advance.prepare
+loop каждое сообщение
+  Jobs -> Jobs : MessageId, CorrelationId = trip_id, Type,\nAppId, ContentType, ContentEncoding
+  Jobs -> MQ : BasicPublish:\nобменник, ключ, тело, заголовки
+  alt брокер принял
+    Jobs -> Outbox : дата отправки
+  else ошибка
+    Jobs -> Jobs : причина — в журнал регистрации,\nдата пустая: повтор при следующем запуске
+  end
+end
+MQ -> HR : q.hr.commands: cmd.hr.trip.register
+MQ -> UNF : q.unf.commands: cmd.unf.advance.prepare
+
+== 3. Приём ответов: задание RMQПолучениеСообщений ==
+
+HR -> MQ : evt.hr.trip.registered,\nCorrelationId = trip_id
+UNF -> MQ : evt.unf.payout.prepared,\nCorrelationId = trip_id
+note over HR, UNF
+  На стенде этих систем нет,
+  ответы публикует скрипт.
+end note
+Jobs -> MQ : BasicConsume: q.layer.events
+loop пока в очереди есть сообщения
+  MQ --> Jobs : BasicConsumeMessage: тело, тег
+  Jobs -> Jobs : GetRoutingKey(), свойства, GetHeaders()
+  opt сообщения с таким MessageId ещё нет
+    Jobs -> Inbox : ключ, свойства, тип, очередь, тело
+  end
+  Jobs -> MQ : BasicAck(тег)
+end
+
+@enduml
